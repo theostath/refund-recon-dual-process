@@ -152,7 +152,7 @@ def assess(models: ModelAccess, call: Call, *, case: RefundCase, facts: Facts) -
     if facts.case_id != case.id:
         raise ValueError(f"facts of {facts.case_id} were given for {case.id}")
     records = shown_records(case)
-    by_id = _by_id(records)
+    by_id = shown_by_id(records)
     for candidate in facts.candidates:
         named = [*candidate.record_ids]
         if candidate.target_record_id is not None:
@@ -165,10 +165,10 @@ def assess(models: ModelAccess, call: Call, *, case: RefundCase, facts: Facts) -
     state = {
         "records": records,
         "facts": {
-            "differences": {key: _euros(cents) for key, cents in facts.differences.items()},
+            "differences": {key: euros_text(cents) for key, cents in facts.differences.items()},
             "day_counts": dict(facts.day_counts),
         },
-        "candidates": [_entry(c) for c in facts.candidates],
+        "candidates": [candidate_entry(c) for c in facts.candidates],
         "untrusted_notes": [{"id": note.id, "text": note.text} for note in case.notes],
     }
     answer = models.ask_system1(
@@ -233,24 +233,24 @@ def shown_records(case: RefundCase) -> dict[str, Any]:
         },
         "payment": {
             "id": case.payment.id,
-            "amount": _euros(case.payment.amount_cents),
+            "amount": euros_text(case.payment.amount_cents),
             "paid_on": case.payment.paid_on.isoformat(),
         },
         "fare_rules": {
             "id": case.fare_rules.id,
-            "cancellation_fee": _euros(case.fare_rules.cancellation_fee_cents),
+            "cancellation_fee": euros_text(case.fare_rules.cancellation_fee_cents),
         },
         "refunds": _in_date_order(case.refunds, "refunded_on"),
         "settlement": {
             "id": settlement.id,
-            "expected": _euros(settlement.expected_cents),
-            "settled": _euros(settlement.settled_cents),
+            "expected": euros_text(settlement.expected_cents),
+            "settled": euros_text(settlement.settled_cents),
             "settled_on": None if settled_on is None else settled_on.isoformat(),
             "due_on": settlement.due_on.isoformat(),
         },
         "chargebacks": _in_date_order(case.chargebacks, "opened_on"),
         "linked_bookings": [
-            {"id": linked.id, "refund_outstanding": _euros(linked.refund_outstanding_cents)}
+            {"id": linked.id, "refund_outstanding": euros_text(linked.refund_outstanding_cents)}
             for linked in sorted(case.linked_bookings, key=lambda b: b.id)
         ],
     }
@@ -268,14 +268,14 @@ def _in_date_order(
         {
             "id": record_id,
             "position": 1 + days.index(day),
-            "amount": _euros(cents),
+            "amount": euros_text(cents),
             date_field: day.isoformat(),
         }
         for day, record_id, cents in dated
     ]
 
 
-def _by_id(records: Mapping[str, Any]) -> dict[str, dict[str, Any]]:
+def shown_by_id(records: Mapping[str, Any]) -> dict[str, dict[str, Any]]:
     """Every record shown, by its ID."""
     found: dict[str, dict[str, Any]] = {}
     for value in records.values():
@@ -286,13 +286,13 @@ def _by_id(records: Mapping[str, Any]) -> dict[str, dict[str, Any]]:
     return found
 
 
-def _entry(candidate: Candidate) -> dict[str, Any]:
+def candidate_entry(candidate: Candidate) -> dict[str, Any]:
     """A candidate as it stands in the state."""
     return {
         "id": candidate.id,
         "type": candidate.type,
         "meaning": _MEANINGS[candidate.type],
-        "amount": _euros(candidate.amount_cents),
+        "amount": euros_text(candidate.amount_cents),
         "counterparty": candidate.counterparty,
         "record_ids": list(candidate.record_ids),
         "target_record_id": candidate.target_record_id,
@@ -306,7 +306,7 @@ def _option(
     option: dict[str, Any] = {
         "type": candidate.type,
         "meaning": _MEANINGS[candidate.type],
-        "amount": _euros(candidate.amount_cents),
+        "amount": euros_text(candidate.amount_cents),
         "records": [by_id[record_id] for record_id in candidate.record_ids],
     }
     if candidate.target_record_id is not None:
@@ -332,7 +332,7 @@ def _instruction_question(question: str) -> Noul:
     )
 
 
-def _euros(cents: int) -> str:
+def euros_text(cents: int) -> str:
     """Cents as exact text, such as `-€40.00`."""
     euros, rest = divmod(abs(cents), 100)
     return f"{'-' if cents < 0 else ''}€{euros}.{rest:02d}"
