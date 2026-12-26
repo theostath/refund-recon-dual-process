@@ -6,11 +6,11 @@ from pathlib import Path
 
 import pytest
 import sqlalchemy as sa
-from recon.domain import FINAL_STATES, Decision
 from sqlalchemy.exc import IntegrityError
 from t02_support import APPROVE, APPROVER, OPERATOR, dump, finish, place, rows, start_run
 
 from recon import store
+from recon.domain import FINAL_STATES, Decision
 
 # Columns as in INTERFACE.md. "!" marks NOT NULL without a default.
 COLUMNS = {
@@ -392,3 +392,15 @@ def test_a_replacement_is_kept_beside_the_proposal(engine: sa.Engine) -> None:
     assert (entry["proposed_candidate_id"], entry["candidate_id"]) == ("c-low", "c-move")
     assert (entry["correction_type"], entry["amount_cents"]) == ("posted_to_wrong_booking", 2_500)
     assert (entry["counterparty"], entry["target_record_id"]) == ("booking", "booking-2")
+
+
+def test_a_database_error_does_not_show_stored_values(engine: sa.Engine) -> None:
+    """SQLAlchemy adds the parameters, such as password hashes, unless told not to."""
+    user = {"username": "ada", "password_hash": "hash-in-a-row", "role": "viewer", "created_at": 1}
+    insert = sa.insert(store.metadata.tables["users"])
+    with store.write_session(engine) as session:
+        session.execute(insert.values(id="user-1", **user))
+    with pytest.raises(IntegrityError) as caught, store.write_session(engine) as session:
+        session.execute(insert.values(id="user-2", **user))
+    assert "users.username" in str(caught.value)
+    assert "hash-in-a-row" not in str(caught.value) + repr(caught.value)

@@ -8,8 +8,6 @@ from pathlib import Path
 import pytest
 import sqlalchemy as sa
 from dbos import DBOS, SetWorkflowID, SQLAlchemyDatasource
-from recon.domain import Decision
-from recon.store import StateConflict, write_session
 from t02_support import (
     APPROVE,
     APPROVER,
@@ -29,6 +27,8 @@ from t02_support import (
 )
 
 from recon import store
+from recon.domain import Decision
+from recon.store import StateConflict, write_session
 
 ROUNDS = 40
 WRITES = 150

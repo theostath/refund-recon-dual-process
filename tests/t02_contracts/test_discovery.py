@@ -5,10 +5,10 @@ from collections.abc import Callable, Iterator
 from pathlib import Path
 
 import pytest
-from recon.domain import ModuleLoadError
 
 import recon.cli
 import recon.interfaces
+from recon.domain import ModuleLoadError
 
 COMMAND = """
 import argparse

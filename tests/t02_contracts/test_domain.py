@@ -8,6 +8,8 @@ from typing import get_args
 
 import pytest
 from pydantic import BaseModel, TypeAdapter, ValidationError
+
+from recon import domain
 from recon.domain import (
     AmountEquals,
     Candidate,
@@ -24,8 +26,6 @@ from recon.domain import (
     RecordExists,
     S1Result,
 )
-
-from recon import domain
 
 CANDIDATE = Candidate(
     id="c-1",

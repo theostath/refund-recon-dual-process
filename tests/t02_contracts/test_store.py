@@ -9,16 +9,6 @@ from typing import get_args
 
 import pytest
 import sqlalchemy as sa
-from recon.domain import (
-    CaseState,
-    CheckResult,
-    Decision,
-    Facts,
-    Proposal,
-    S1Result,
-    case_workflow_id,
-)
-from recon.store import StateConflict, StoreError, write_session
 from sqlalchemy.exc import DBAPIError
 from sqlalchemy.orm import Session
 from t02_support import (
@@ -43,6 +33,16 @@ from t02_support import (
 )
 
 from recon import store
+from recon.domain import (
+    CaseState,
+    CheckResult,
+    Decision,
+    Facts,
+    Proposal,
+    S1Result,
+    case_workflow_id,
+)
+from recon.store import StateConflict, StoreError, write_session
 
 STATES: tuple[CaseState, ...] = get_args(CaseState)
 

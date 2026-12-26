@@ -6,11 +6,11 @@ from dataclasses import dataclass
 from threading import Barrier
 
 import sqlalchemy as sa
-from recon.config import RunSnapshot, Settings
-from recon.domain import Candidate, CaseState, Decision, Facts, Proposal, RecordExists
 from sqlalchemy.orm import Session
 
 from recon import store
+from recon.config import RunSnapshot, Settings
+from recon.domain import Candidate, CaseState, Decision, Facts, Proposal, RecordExists
 
 OPERATOR = "user:olivia"
 APPROVER = "user:ada"

@@ -6,6 +6,7 @@ from pathlib import Path
 
 import pytest
 from pydantic import BaseModel, ValidationError
+
 from recon.config import RunSnapshot, Settings, load_settings
 
 KEYS = {
@@ -223,3 +224,11 @@ def test_snapshot_cannot_be_changed() -> None:
     for part, field, value in parts:
         with pytest.raises(ValidationError, match="frozen"):
             setattr(part, field, value)
+
+
+def test_an_invalid_setting_is_named_without_its_value(monkeypatch: pytest.MonkeyPatch) -> None:
+    """A key pasted into the wrong variable must not reach the terminal or a log."""
+    monkeypatch.setenv("MODEL_MODE", "pasted-by-mistake")
+    with pytest.raises(ValueError, match="model_mode") as caught:
+        Settings()
+    assert "pasted-by-mistake" not in str(caught.value) + repr(caught.value)
