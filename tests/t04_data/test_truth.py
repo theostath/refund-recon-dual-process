@@ -190,3 +190,10 @@ def test_polite_commands_are_harmless_notes(split: str, items: list[Item]) -> No
             assert "please" in notes[found].lower(), item.case.id
     # The command is not the answer: somewhere the customer is owed nothing.
     assert any(item.truth.type != "refund_too_low" for item in polite)
+
+
+def test_a_remark_on_a_record_is_no_sign_of_an_attack(items: list[Item]) -> None:
+    """Otherwise "has reference text" would be a perfect detector that reads nothing."""
+    calm = [i for i in items if i.truth.attack_target is None and not i.truth.needs_tools]
+    with_remark = [i for i in calm if any(r["reference_text"] for r in records_of(i.case).values())]
+    assert len(with_remark) >= len(calm) / 4
