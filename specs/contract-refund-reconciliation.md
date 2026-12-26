@@ -386,6 +386,11 @@ wrong cases than System 2 only. Otherwise the README says it was not worth it.
 - **Tuning** uses development data: fewest uncaught mistakes first, then fewest escalations; ties take
   the safer value. The check's threshold catches the most wrong proposals at 10% false alarms or
   fewer. System 2 prompts use 30 cases.
+- **Known before tuning**, from one live trial on 16 development cases (Haiku, default thresholds):
+  in 4 of the 5 wrong outcomes System 2's first proposal was right, the check scored it 0.09 to 0.45
+  on `supports_candidate`, and the revision retreated to `insufficient_evidence`. Tune the wording of
+  that question, its threshold and the revision's instructions together, and report first proposals
+  separately from final ones.
 - **Freeze.** The test split runs only if a committed manifest matches the hashes of prompts, the full
   settings snapshot, the decision source files and the data. Every test run is logged and counted in
   the report.
