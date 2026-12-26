@@ -142,6 +142,19 @@ def test_the_schema_of_a_proposal_is_strict(engine: sa.Engine) -> None:
         assert set(schema["required"]) == set(schema["properties"])
 
 
+def test_the_schema_has_nothing_that_anthropic_refuses(engine: sa.Engine) -> None:
+    """Seen live: "output_config.format.schema: For 'anyOf', 'discriminator' is not supported"."""
+    provider = FakeProvider([good("openrouter")])
+    with pytest.raises(models.InvalidOutput):  # the canned answer is not a proposal
+        ask2(make_access(engine, provider), output_schema=Proposal)
+    schema = provider.body()["response_format"]["json_schema"]["schema"]
+    text = json.dumps(schema)
+    assert '"discriminator"' not in text
+    assert '"oneOf"' not in text
+    kinds = schema["properties"]["claims"]["items"]["anyOf"]
+    assert len(kinds) == 4  # every kind of claim is still offered
+
+
 def test_reasoning_goes_back_unchanged(engine: sa.Engine) -> None:
     provider = FakeProvider(
         [ok(chat_body(tool_message(), finish_reason="tool_calls")), good("openrouter")]

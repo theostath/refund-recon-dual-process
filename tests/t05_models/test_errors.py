@@ -331,3 +331,22 @@ def test_keys_and_headers_never_leak(
         assert TYPESAFE_KEY not in text
         assert OPENROUTER_KEY not in text
         assert "cookie-e81b" not in text
+
+
+def test_the_providers_own_reason_is_kept(engine: sa.Engine) -> None:
+    """OpenRouter says only "Provider returned error"; the reason is in `metadata.raw`."""
+    raw = json.dumps({"error": {"message": f"schema is not supported, key {OPENROUTER_KEY}"}})
+    body = {
+        "error": {
+            "message": "Provider returned error",
+            "code": 400,
+            "metadata": {"raw": raw, "provider_name": "Anthropic"},
+        }
+    }
+    provider = FakeProvider([httpx2.Response(400, json=body)])
+    with pytest.raises(models.ProviderError) as caught:
+        ask2(make_access(engine, provider))
+    (row,) = attempts(engine)
+    for text in (str(caught.value), row["error"]):
+        assert "schema is not supported" in text
+        assert OPENROUTER_KEY not in text
