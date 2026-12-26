@@ -1,6 +1,6 @@
 # Build contract: refund reconciliation
 
-Version 5.3 · 2026-12-26 · Build from this file alone.
+Version 5.4 · 2026-12-26 · Build from this file alone.
 
 `spec-refund-reconciliation.md` holds the history: the ask, facts F-1 to F-20, and the reasons for
 decisions D, G, V and X. Where it differs from this file, this file applies.
@@ -168,6 +168,22 @@ and provider; the served model and provider are recorded. Each turn saves the co
 message, including reasoning blocks, and the next turn returns it unchanged. SDK retries are off.
 HTTPS uses the operating system's certificates through `truststore`.
 
+**Choosing the System 2 model.** `models.py` holds one short list, and nothing else can be chosen:
+
+| Model | Provider | Price per million, in / out | Limit for a case |
+|---|---|---|---|
+| `anthropic/claude-haiku-5.5` (default) | `anthropic` | $0.10 / $0.50 | $0.05 |
+| `mistralai/mistral-5-flash` | `mistral/zdr` | $0.105 / $0.30 | $0.05 |
+| `openai/gpt-6.1-terra` | `openai` | $1 / $5 | $0.15 |
+| `anthropic/claude-sonnet-5.6` | `anthropic` | $2 / $10 | $0.30 |
+
+An operator picks the model and the reasoning effort (`low`, `high`) when starting a run, in the
+console or on the command line. The choice is saved in the run's snapshot and shown with its cases
+and costs, so a run in progress never changes. `SYSTEM2__MODEL` sets the default. Outside clients
+always get the default. The evaluation's verdict is about the default model, and the console says so
+beside any other. A request over 100,000 bytes is refused, because some prices rise above that size.
+A model is offered only after one live call with tools and a typed proposal has worked.
+
 `MODEL_MODE=replay` answers from recordings keyed by request hash and repeat number, with an
 optional delay. An unknown request fails. Prompts contain no run IDs or times. Unit tests use a fake
 client.
@@ -197,7 +213,7 @@ before the crash gains an attempt. The ledger test also runs once without the un
 | Tools | Same call, same arguments | The earlier result is returned; not a violation |
 | Tools | Two violations: unknown tool, invalid arguments or unlinked record | System 2 stops; a person |
 | Turns | 4 with tools, 1 final answer, 1 output retry, 1 revision, counted separately | A person |
-| Cost | $0.05 a case for Haiku, $0.30 for Sonnet | A person |
+| Cost | The model's limit for a case, section 4 | A person |
 | Time | 60 seconds a call; 5 minutes of active step time a case, without downtime or pauses | A person |
 | Provider | Five failures in a row pause that provider for 60 seconds | Cases wait |
 
@@ -491,6 +507,8 @@ AC-29 is checked by reading, and the console also by a browser check.
   combination that has no right answer. `fee_retained_correctly` is never supported by code,
   because the same records fit a fee that is owed. `tests/t03_facts/INTERFACE.md` fixes the input
   records and the rule for each candidate.
+- **5.4**, asked for by the originator: a run can use another System 2 model from a short list.
+  T5 owns the list, T10 takes the choice, T11 and T12 offer it.
 - **5.3**, from writing the T6 tests: operators cancel cases, nobody changes their own role, and a
   `book_limit` item can be decided again but not posted past the limit.
 
