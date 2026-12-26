@@ -1,6 +1,6 @@
 # Build contract: refund reconciliation
 
-Version 5.1 · 2026-12-26 · Build from this file alone.
+Version 5.2 · 2026-12-26 · Build from this file alone.
 
 `spec-refund-reconciliation.md` holds the history: the ask, facts F-1 to F-20, and the reasons for
 decisions D, G, V and X. Where it differs from this file, this file applies.
@@ -316,7 +316,12 @@ composition table (type, difficulty, hostile, high value, solvable only with too
 before any prompt is written. Truth is in a separate file that the pipeline never opens. Files use
 LF. IDs and order do not depend on the answer. Notes never contain a type name.
 
-- Each exception has at least two feasible candidates besides `insufficient_evidence`.
+- Each exception has at least two feasible candidates besides `insufficient_evidence`. The only
+  exemption is a clean pending settlement, which has one and is the only kind of case that can
+  close without a person after a model has seen it: 6 in development, at least 2 of them served by
+  the console, and 3 in the test set.
+- No case has a full refund, a possible fee and notes saying the airline cancelled: the refund was
+  right, and no candidate says so.
 - Cases come in crossed, balanced groups: the same records with different notes, and the same notes
   with different records, lead to different answers.
 - At most 20% of test cases need tool data to solve.
@@ -480,6 +485,11 @@ AC-29 is checked by reading, and the console also by a browser check.
   the A2A state `FAILED` is not used; evaluation runs have their own books; the database is created
   before the worker starts. `tests/t02_contracts/INTERFACE.md` fixes the names that section 2 and
   section 4 leave open.
+- **5.2**, from writing the T3 tests: section 9 allows a few clean pending settlements, since its
+  two-candidate rule otherwise made closing without a person impossible, and rules out one
+  combination that has no right answer. `fee_retained_correctly` is never supported by code,
+  because the same records fit a fee that is owed. `tests/t03_facts/INTERFACE.md` fixes the input
+  records and the rule for each candidate.
 
 ## 15. AC status
 
