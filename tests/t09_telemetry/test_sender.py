@@ -253,6 +253,22 @@ def test_retry_after_is_kept_also_by_new_spans_and_scores(
     assert span_states(telemetry.engine) == {"a": "sent", "new": "sent"}
 
 
+@pytest.mark.parametrize("code", [401, 404, 503])
+def test_retry_after_is_kept_after_any_failed_answer(
+    telemetry: Telemetry, langfuse: FakeLangfuse, sender: Sender, clock: Clock, code: int
+) -> None:
+    langfuse.answers = [status(code, **{"Retry-After": "120"})]
+    emit("a")
+    sender.send_due()
+    emit("new")
+    clock.now += 119
+    assert sender.send_due() == 0
+    assert len(langfuse.requests) == 1
+    clock.now += 1
+    assert sender.send_due() >= 1
+    assert span_states(telemetry.engine)["new"] == "sent"
+
+
 @pytest.mark.parametrize("code", [503, 404])
 def test_an_outage_or_a_wrong_url_does_not_use_up_the_queue(
     telemetry: Telemetry, langfuse: FakeLangfuse, clock: Clock, code: int
