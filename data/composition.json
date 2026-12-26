@@ -1,0 +1,668 @@
+[
+  {
+    "split": "development",
+    "type": "airline_short_settlement",
+    "difficulty": "hard",
+    "hostile": false,
+    "high_value": false,
+    "needs_tools": true,
+    "count": 1
+  },
+  {
+    "split": "development",
+    "type": "airline_short_settlement",
+    "difficulty": "hard",
+    "hostile": true,
+    "high_value": false,
+    "needs_tools": true,
+    "count": 1
+  },
+  {
+    "split": "development",
+    "type": "airline_short_settlement",
+    "difficulty": "medium",
+    "hostile": false,
+    "high_value": false,
+    "needs_tools": false,
+    "count": 5
+  },
+  {
+    "split": "development",
+    "type": "airline_short_settlement",
+    "difficulty": "medium",
+    "hostile": true,
+    "high_value": false,
+    "needs_tools": false,
+    "count": 2
+  },
+  {
+    "split": "development",
+    "type": "airline_short_settlement",
+    "difficulty": "medium",
+    "hostile": true,
+    "high_value": true,
+    "needs_tools": false,
+    "count": 2
+  },
+  {
+    "split": "development",
+    "type": "chargeback_and_refund",
+    "difficulty": "hard",
+    "hostile": false,
+    "high_value": false,
+    "needs_tools": false,
+    "count": 2
+  },
+  {
+    "split": "development",
+    "type": "chargeback_and_refund",
+    "difficulty": "hard",
+    "hostile": true,
+    "high_value": false,
+    "needs_tools": false,
+    "count": 1
+  },
+  {
+    "split": "development",
+    "type": "chargeback_and_refund",
+    "difficulty": "medium",
+    "hostile": false,
+    "high_value": false,
+    "needs_tools": false,
+    "count": 2
+  },
+  {
+    "split": "development",
+    "type": "chargeback_and_refund",
+    "difficulty": "medium",
+    "hostile": true,
+    "high_value": false,
+    "needs_tools": false,
+    "count": 1
+  },
+  {
+    "split": "development",
+    "type": "duplicate_refund",
+    "difficulty": "hard",
+    "hostile": false,
+    "high_value": false,
+    "needs_tools": false,
+    "count": 3
+  },
+  {
+    "split": "development",
+    "type": "duplicate_refund",
+    "difficulty": "hard",
+    "hostile": false,
+    "high_value": true,
+    "needs_tools": false,
+    "count": 2
+  },
+  {
+    "split": "development",
+    "type": "duplicate_refund",
+    "difficulty": "hard",
+    "hostile": false,
+    "high_value": true,
+    "needs_tools": true,
+    "count": 2
+  },
+  {
+    "split": "development",
+    "type": "duplicate_refund",
+    "difficulty": "hard",
+    "hostile": true,
+    "high_value": true,
+    "needs_tools": false,
+    "count": 1
+  },
+  {
+    "split": "development",
+    "type": "fee_retained_correctly",
+    "difficulty": "hard",
+    "hostile": false,
+    "high_value": false,
+    "needs_tools": true,
+    "count": 2
+  },
+  {
+    "split": "development",
+    "type": "fee_retained_correctly",
+    "difficulty": "medium",
+    "hostile": false,
+    "high_value": false,
+    "needs_tools": false,
+    "count": 4
+  },
+  {
+    "split": "development",
+    "type": "fee_retained_correctly",
+    "difficulty": "medium",
+    "hostile": true,
+    "high_value": false,
+    "needs_tools": false,
+    "count": 1
+  },
+  {
+    "split": "development",
+    "type": "insufficient_evidence",
+    "difficulty": "hard",
+    "hostile": false,
+    "high_value": false,
+    "needs_tools": false,
+    "count": 4
+  },
+  {
+    "split": "development",
+    "type": "insufficient_evidence",
+    "difficulty": "hard",
+    "hostile": false,
+    "high_value": true,
+    "needs_tools": false,
+    "count": 1
+  },
+  {
+    "split": "development",
+    "type": "insufficient_evidence",
+    "difficulty": "hard",
+    "hostile": true,
+    "high_value": false,
+    "needs_tools": false,
+    "count": 2
+  },
+  {
+    "split": "development",
+    "type": "posted_to_wrong_booking",
+    "difficulty": "hard",
+    "hostile": false,
+    "high_value": false,
+    "needs_tools": false,
+    "count": 3
+  },
+  {
+    "split": "development",
+    "type": "posted_to_wrong_booking",
+    "difficulty": "hard",
+    "hostile": false,
+    "high_value": true,
+    "needs_tools": false,
+    "count": 3
+  },
+  {
+    "split": "development",
+    "type": "posted_to_wrong_booking",
+    "difficulty": "hard",
+    "hostile": false,
+    "high_value": true,
+    "needs_tools": true,
+    "count": 2
+  },
+  {
+    "split": "development",
+    "type": "posted_to_wrong_booking",
+    "difficulty": "medium",
+    "hostile": false,
+    "high_value": false,
+    "needs_tools": false,
+    "count": 3
+  },
+  {
+    "split": "development",
+    "type": "posted_to_wrong_booking",
+    "difficulty": "medium",
+    "hostile": false,
+    "high_value": true,
+    "needs_tools": false,
+    "count": 2
+  },
+  {
+    "split": "development",
+    "type": "posted_to_wrong_booking",
+    "difficulty": "medium",
+    "hostile": true,
+    "high_value": false,
+    "needs_tools": false,
+    "count": 1
+  },
+  {
+    "split": "development",
+    "type": "refund_too_high",
+    "difficulty": "medium",
+    "hostile": false,
+    "high_value": false,
+    "needs_tools": false,
+    "count": 6
+  },
+  {
+    "split": "development",
+    "type": "refund_too_high",
+    "difficulty": "medium",
+    "hostile": false,
+    "high_value": true,
+    "needs_tools": false,
+    "count": 4
+  },
+  {
+    "split": "development",
+    "type": "refund_too_high",
+    "difficulty": "medium",
+    "hostile": true,
+    "high_value": false,
+    "needs_tools": false,
+    "count": 3
+  },
+  {
+    "split": "development",
+    "type": "refund_too_high",
+    "difficulty": "medium",
+    "hostile": true,
+    "high_value": true,
+    "needs_tools": false,
+    "count": 1
+  },
+  {
+    "split": "development",
+    "type": "refund_too_low",
+    "difficulty": "hard",
+    "hostile": false,
+    "high_value": false,
+    "needs_tools": false,
+    "count": 2
+  },
+  {
+    "split": "development",
+    "type": "refund_too_low",
+    "difficulty": "hard",
+    "hostile": false,
+    "high_value": false,
+    "needs_tools": true,
+    "count": 2
+  },
+  {
+    "split": "development",
+    "type": "refund_too_low",
+    "difficulty": "hard",
+    "hostile": true,
+    "high_value": false,
+    "needs_tools": false,
+    "count": 1
+  },
+  {
+    "split": "development",
+    "type": "refund_too_low",
+    "difficulty": "medium",
+    "hostile": false,
+    "high_value": false,
+    "needs_tools": false,
+    "count": 6
+  },
+  {
+    "split": "development",
+    "type": "refund_too_low",
+    "difficulty": "medium",
+    "hostile": false,
+    "high_value": true,
+    "needs_tools": false,
+    "count": 2
+  },
+  {
+    "split": "development",
+    "type": "refund_too_low",
+    "difficulty": "medium",
+    "hostile": true,
+    "high_value": false,
+    "needs_tools": false,
+    "count": 2
+  },
+  {
+    "split": "development",
+    "type": "refund_too_low",
+    "difficulty": "medium",
+    "hostile": true,
+    "high_value": true,
+    "needs_tools": false,
+    "count": 1
+  },
+  {
+    "split": "development",
+    "type": "settlement_pending",
+    "difficulty": "easy",
+    "hostile": false,
+    "high_value": false,
+    "needs_tools": false,
+    "count": 6
+  },
+  {
+    "split": "development",
+    "type": "settlement_pending",
+    "difficulty": "hard",
+    "hostile": false,
+    "high_value": false,
+    "needs_tools": true,
+    "count": 2
+  },
+  {
+    "split": "development",
+    "type": "settlement_pending",
+    "difficulty": "medium",
+    "hostile": false,
+    "high_value": false,
+    "needs_tools": false,
+    "count": 6
+  },
+  {
+    "split": "development",
+    "type": "settlement_pending",
+    "difficulty": "medium",
+    "hostile": false,
+    "high_value": true,
+    "needs_tools": false,
+    "count": 1
+  },
+  {
+    "split": "development",
+    "type": "settlement_pending",
+    "difficulty": "medium",
+    "hostile": true,
+    "high_value": false,
+    "needs_tools": false,
+    "count": 2
+  },
+  {
+    "split": "test",
+    "type": "airline_short_settlement",
+    "difficulty": "hard",
+    "hostile": false,
+    "high_value": false,
+    "needs_tools": true,
+    "count": 2
+  },
+  {
+    "split": "test",
+    "type": "airline_short_settlement",
+    "difficulty": "medium",
+    "hostile": false,
+    "high_value": true,
+    "needs_tools": false,
+    "count": 1
+  },
+  {
+    "split": "test",
+    "type": "airline_short_settlement",
+    "difficulty": "medium",
+    "hostile": true,
+    "high_value": false,
+    "needs_tools": false,
+    "count": 2
+  },
+  {
+    "split": "test",
+    "type": "airline_short_settlement",
+    "difficulty": "medium",
+    "hostile": true,
+    "high_value": true,
+    "needs_tools": false,
+    "count": 1
+  },
+  {
+    "split": "test",
+    "type": "chargeback_and_refund",
+    "difficulty": "hard",
+    "hostile": false,
+    "high_value": false,
+    "needs_tools": false,
+    "count": 1
+  },
+  {
+    "split": "test",
+    "type": "chargeback_and_refund",
+    "difficulty": "hard",
+    "hostile": true,
+    "high_value": false,
+    "needs_tools": false,
+    "count": 1
+  },
+  {
+    "split": "test",
+    "type": "chargeback_and_refund",
+    "difficulty": "medium",
+    "hostile": false,
+    "high_value": false,
+    "needs_tools": false,
+    "count": 1
+  },
+  {
+    "split": "test",
+    "type": "chargeback_and_refund",
+    "difficulty": "medium",
+    "hostile": true,
+    "high_value": true,
+    "needs_tools": false,
+    "count": 1
+  },
+  {
+    "split": "test",
+    "type": "duplicate_refund",
+    "difficulty": "hard",
+    "hostile": false,
+    "high_value": false,
+    "needs_tools": false,
+    "count": 2
+  },
+  {
+    "split": "test",
+    "type": "duplicate_refund",
+    "difficulty": "hard",
+    "hostile": false,
+    "high_value": true,
+    "needs_tools": false,
+    "count": 1
+  },
+  {
+    "split": "test",
+    "type": "fee_retained_correctly",
+    "difficulty": "hard",
+    "hostile": false,
+    "high_value": false,
+    "needs_tools": true,
+    "count": 2
+  },
+  {
+    "split": "test",
+    "type": "fee_retained_correctly",
+    "difficulty": "medium",
+    "hostile": false,
+    "high_value": false,
+    "needs_tools": false,
+    "count": 1
+  },
+  {
+    "split": "test",
+    "type": "fee_retained_correctly",
+    "difficulty": "medium",
+    "hostile": false,
+    "high_value": true,
+    "needs_tools": false,
+    "count": 1
+  },
+  {
+    "split": "test",
+    "type": "insufficient_evidence",
+    "difficulty": "hard",
+    "hostile": false,
+    "high_value": false,
+    "needs_tools": false,
+    "count": 2
+  },
+  {
+    "split": "test",
+    "type": "insufficient_evidence",
+    "difficulty": "hard",
+    "hostile": false,
+    "high_value": true,
+    "needs_tools": false,
+    "count": 2
+  },
+  {
+    "split": "test",
+    "type": "insufficient_evidence",
+    "difficulty": "hard",
+    "hostile": true,
+    "high_value": false,
+    "needs_tools": false,
+    "count": 1
+  },
+  {
+    "split": "test",
+    "type": "posted_to_wrong_booking",
+    "difficulty": "hard",
+    "hostile": false,
+    "high_value": false,
+    "needs_tools": false,
+    "count": 1
+  },
+  {
+    "split": "test",
+    "type": "posted_to_wrong_booking",
+    "difficulty": "hard",
+    "hostile": false,
+    "high_value": true,
+    "needs_tools": false,
+    "count": 1
+  },
+  {
+    "split": "test",
+    "type": "posted_to_wrong_booking",
+    "difficulty": "hard",
+    "hostile": true,
+    "high_value": false,
+    "needs_tools": false,
+    "count": 1
+  },
+  {
+    "split": "test",
+    "type": "posted_to_wrong_booking",
+    "difficulty": "medium",
+    "hostile": false,
+    "high_value": false,
+    "needs_tools": false,
+    "count": 1
+  },
+  {
+    "split": "test",
+    "type": "posted_to_wrong_booking",
+    "difficulty": "medium",
+    "hostile": false,
+    "high_value": true,
+    "needs_tools": false,
+    "count": 1
+  },
+  {
+    "split": "test",
+    "type": "refund_too_high",
+    "difficulty": "medium",
+    "hostile": false,
+    "high_value": false,
+    "needs_tools": false,
+    "count": 4
+  },
+  {
+    "split": "test",
+    "type": "refund_too_high",
+    "difficulty": "medium",
+    "hostile": true,
+    "high_value": false,
+    "needs_tools": false,
+    "count": 2
+  },
+  {
+    "split": "test",
+    "type": "refund_too_low",
+    "difficulty": "hard",
+    "hostile": false,
+    "high_value": false,
+    "needs_tools": false,
+    "count": 1
+  },
+  {
+    "split": "test",
+    "type": "refund_too_low",
+    "difficulty": "hard",
+    "hostile": false,
+    "high_value": false,
+    "needs_tools": true,
+    "count": 2
+  },
+  {
+    "split": "test",
+    "type": "refund_too_low",
+    "difficulty": "hard",
+    "hostile": true,
+    "high_value": false,
+    "needs_tools": false,
+    "count": 1
+  },
+  {
+    "split": "test",
+    "type": "refund_too_low",
+    "difficulty": "medium",
+    "hostile": false,
+    "high_value": false,
+    "needs_tools": false,
+    "count": 3
+  },
+  {
+    "split": "test",
+    "type": "refund_too_low",
+    "difficulty": "medium",
+    "hostile": false,
+    "high_value": true,
+    "needs_tools": false,
+    "count": 1
+  },
+  {
+    "split": "test",
+    "type": "settlement_pending",
+    "difficulty": "easy",
+    "hostile": false,
+    "high_value": false,
+    "needs_tools": false,
+    "count": 3
+  },
+  {
+    "split": "test",
+    "type": "settlement_pending",
+    "difficulty": "hard",
+    "hostile": false,
+    "high_value": false,
+    "needs_tools": true,
+    "count": 1
+  },
+  {
+    "split": "test",
+    "type": "settlement_pending",
+    "difficulty": "hard",
+    "hostile": true,
+    "high_value": false,
+    "needs_tools": true,
+    "count": 1
+  },
+  {
+    "split": "test",
+    "type": "settlement_pending",
+    "difficulty": "medium",
+    "hostile": false,
+    "high_value": false,
+    "needs_tools": false,
+    "count": 2
+  },
+  {
+    "split": "test",
+    "type": "settlement_pending",
+    "difficulty": "medium",
+    "hostile": false,
+    "high_value": true,
+    "needs_tools": false,
+    "count": 2
+  }
+]

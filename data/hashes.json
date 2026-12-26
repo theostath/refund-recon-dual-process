@@ -1,0 +1,11 @@
+{
+  "seed": 20260,
+  "files": {
+    "cases/clear.jsonl": "5cc75844cb76585fd7fdc37ee0b1ee798cf64c8df847a7eae07776d3f1262cb2",
+    "cases/development.jsonl": "1014e5d6a14fa56d0008d7133c52eed2197c3ec51be4ea4d3c8c71e23a1e4a4d",
+    "cases/test.jsonl": "78bf389083e51ce7cfe2e2d01add648fd6f1a84fc8b96b925e72db4b780bf7ae",
+    "composition.json": "0b7154ba68ffc3797c84974f2a1131527f9067fdec7dcc587779b67e0e4db3ea",
+    "index.json": "9a02d3dcb12dac35765ae928d6521b2e219f46481e6298b3d967e25926cbb343",
+    "truth.jsonl": "d78ef62f803cdac2f9175ecf791e6dc52093dff4d3091fe0bf6f3d25a24a5bbd"
+  }
+}
