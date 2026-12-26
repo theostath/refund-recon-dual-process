@@ -118,6 +118,20 @@ def test_create_prints_a_password_that_works(console: Console, role: str) -> Non
     assert result.user.role == role
 
 
+@pytest.mark.parametrize(
+    "argv",
+    [
+        ("users", "create", "ada", "--role", "viewer", "--password", "typed-by-mistake"),
+        ("users", "demo", "typed-by-mistake"),
+        ("clients", "list", "typed-by-mistake"),
+    ],
+)
+def test_an_unexpected_argument_is_not_repeated(console: Console, argv: tuple[str, ...]) -> None:
+    """It may be a password, and terminals keep their history."""
+    console.fails(*argv)
+    assert "typed-by-mistake" not in console.err
+
+
 def test_no_command_takes_a_password(console: Console) -> None:
     secret = "chosen-by-me-1234"
     console.fails("users", "create", "ada", "--role", "viewer", "--password", secret)
