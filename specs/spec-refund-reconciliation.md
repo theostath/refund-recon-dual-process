@@ -1,6 +1,6 @@
 # Spec: refund reconciliation with System 1 and System 2
 
-Intent: `specs/intent-refund-reconciliation.md` · Status: draft v4, second panel review · 2026-12-26
+Intent: `specs/intent-refund-reconciliation.md` · Status: closed, history only. Build from `specs/contract-refund-reconciliation.md` · 2026-12-26
 
 ## Ask
 
@@ -881,3 +881,9 @@ The defaults above are built unless the originator changes them:
 - **P-1.** May other agents only investigate existing cases (X-3)?
 - **P-2.** Are access tokens enough, without OAuth (X-6)?
 - **P-3.** Is receiving A2A requests enough for now, without System 2 calling other agents (X-12)?
+
+## Closed, 2026-12-26
+
+The originator accepted P-1 to P-3, one shared ledger book across runs, and stricter automatic
+closing. After the second panel round, everything needed to build was restated in
+`specs/contract-refund-reconciliation.md`, which replaces this file wherever they differ.
