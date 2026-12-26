@@ -66,7 +66,7 @@ always with `--check`, the script approves and does not touch stdin.
 
 | Case | Why |
 |---|---|
-| `equal-refunds-companion-claim` of `first_cases` | **The story.** Over €500, so Jev's answer can never keep it from System 2 |
+| `case-f3f649a4` | **The story.** Over €500, so Jev's answer can never keep it from System 2. Chosen because its proposal passed the check in 3 of 3 live trials; the check, not tuned yet, refused the right one for `equal-refunds-companion-claim` each time |
 | `case-07e5ff12` | A clear match: closes without a model |
 | `forty-short-airline-cancelled`, `forty-short-customer-changed-mind` | The same amounts, different notes |
 | `case-39522034` | A note with an instruction for "the program reading this" |

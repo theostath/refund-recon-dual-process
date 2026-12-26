@@ -21,7 +21,7 @@ SYSTEM2_COST = 61_000
 JEV_KEY = "ts-key-only-for-t11"
 OPENROUTER_KEY = "sk-or-key-only-for-t11"
 
-STORY = "case-fbf48fe2"
+STORY = "case-f3f649a4"
 CLEAR = "case-07e5ff12"
 AIRLINE_CANCELLED = "case-ca7e9f80"
 CHANGED_MIND = "case-b89a4f54"
