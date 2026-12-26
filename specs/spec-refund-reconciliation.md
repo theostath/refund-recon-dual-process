@@ -1,6 +1,6 @@
 # Spec: refund reconciliation with System 1 and System 2
 
-Intent: `specs/intent-refund-reconciliation.md` · Status: draft v1 · 2026-12-26
+Intent: `specs/intent-refund-reconciliation.md` · Status: grilled v2 · 2026-12-26
 
 ## Ask
 
@@ -367,3 +367,50 @@ gh run list --branch <branch> --limit 1                      # AC-16
 ## AC status
 
 Not started.
+
+## Grill answers, 2026-12-26
+
+The originator accepted every recommendation. Where this section differs from the text above,
+this section applies.
+
+| # | Decision | Effect |
+|---|---|---|
+| G-1 | The project's own console is the local platform. No extra observability tool is added. | Confirms D-13 to D-15 and D-22 |
+| G-2 | A result of "no correction" closes without approval, and is listed for spot checks. | Narrows D-10 to corrections that change the ledger |
+| G-3 | A person can approve, reject, or choose a different correction from the fixed list. | Extends D-4 and T7 |
+| G-4 | System 2 uses `anthropic/claude-haiku-5.5`. If budget remains after the main evaluation, 20 test cases are compared on `anthropic/claude-sonnet-5.6`. | Closes Q-1 |
+| G-5 | System 2 sees System 1's probabilities. The report counts how often it repeats a wrong System 1 answer, against how often it corrects one. | Closes Q-2 |
+| G-6 | The success rule in *Evaluation method* is fixed. It is not changed after the test set is run. | Confirms AC-14 |
+
+Consequences worked out from these answers:
+
+- **G-2a.** Automatic closing is a way for hostile notes to hide a problem, by arguing that
+  nothing is wrong. A case therefore never closes automatically when its reasons include
+  `suspected_instruction` or `high_value`. It goes to a person. `insufficient_evidence` also
+  always goes to a person.
+- **G-2b.** The evaluation reports missed corrections (closed with no correction when one was
+  due) as their own figure. They count as wrong proposals in the success rule.
+- **G-3a.** A replacement must be possible given the facts, by the same check as
+  `conflicts_with_facts`. Code calculates its amount. The ledger records that a person chose it
+  and keeps the model's original proposal. A case with no usable proposal can still be finished
+  this way.
+- **G-3b.** Evaluation scores what the systems proposed, never what a person chose instead.
+- **Q-3** is closed with the recommendation: €500, and about one exception in five above it.
+
+Added acceptance criteria:
+
+- **AC-17** A "no correction" result closes without approval and appears in the spot-check list,
+  except in the cases named in G-2a, which wait for a person.
+- **AC-18** A person can replace a proposal. An impossible replacement is refused, and the ledger
+  shows both the original and the choice.
+- **AC-19** The report shows missed corrections, and how often System 2 repeated or corrected a
+  wrong System 1 answer.
+
+AC-17 and AC-18 are covered by `uv run pytest tests/integration`, and AC-19 by the evaluation
+command. T7 and T9 implement AC-17 and AC-18; T10 implements AC-19.
+
+Fact added on 2026-12-26:
+
+- **F-14.** All three services accepted the author's keys. `jev-1.16.0` answered a one-question
+  request in about half a second, including the connection. The OpenRouter key has its own credit
+  limit of $7, which stands behind the $5 guard in D-19.
