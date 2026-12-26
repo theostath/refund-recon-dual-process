@@ -1,6 +1,6 @@
 # Build contract: refund reconciliation
 
-Version 5.5 · 2026-12-26 · Build from this file alone.
+Version 5.6 · 2026-12-26 · Build from this file alone.
 
 `spec-refund-reconciliation.md` holds the history: the ask, facts F-1 to F-20, and the reasons for
 decisions D, G, V and X. Where it differs from this file, this file applies.
@@ -104,7 +104,7 @@ Neither sees reference text: only a tool returns it, and only System 2 has tools
    the number as a headline figure.
 4. **System 2** gets the handoff and two read-only tools, and returns a proposal.
 5. **Check.** Code tests record, amount and date claims. Jev tests note claims against the cited
-   notes, and whether the evidence supports this candidate over the others. No claims is a failure.
+   text, a note or a tool text that System 2 was given, and whether the evidence supports this candidate over the others. No claims is a failure.
    Differing from System 1 is not. One failure allows one revision without tools. A second sends the
    case to a person with both views. If Jev is down, the status is `unavailable` and a person
    decides. A passed check never approves anything.
@@ -365,7 +365,7 @@ cancelled (`refund_too_low`); the same records, notes say the customer changed t
 | Arm | Input | Gates |
 |---|---|---|
 | System 1 only | Records, facts, candidates, notes | Its first choice; no routing |
-| System 2 only | The same, plus tools; nothing from Jev | Code checks only |
+| System 2 only | The same, plus tools; nothing from Jev, so tool text is unscreened | Code checks only |
 | Both | The full flow | All |
 
 | Label for a case-run | Meaning |
@@ -510,6 +510,12 @@ AC-29 is checked by reading, and the console also by a browser check.
   combination that has no right answer. `fee_retained_correctly` is never supported by code,
   because the same records fit a fee that is owed. `tests/t03_facts/INTERFACE.md` fixes the input
   records and the rule for each candidate.
+- **5.6**, from writing the T8 and T9 tests: tool text that Jev flags, or cannot screen, is withheld
+  from System 2, and the case then goes to a person. Only the "System 2 only" arm of the evaluation
+  reads tool text unscreened; a real case never does. A note claim may cite tool text that System 2
+  was given, without which cases that need tools could not pass the check. T10 writes the guardrail
+  rows for the 60-second call and the provider pause, since only it sees errors that are retried.
+  `tests/t08_system2/INTERFACE.md` and `tests/t09_telemetry/INTERFACE.md` list the smaller choices.
 - **5.5**, from writing the T7 tests: both systems see the records, without which a note about "the
   second refund" cannot be understood; closing after System 2 needs a passed check.
 - **5.4**, asked for by the originator: a run can use another System 2 model from a short list.
