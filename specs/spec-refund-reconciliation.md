@@ -1,6 +1,6 @@
 # Spec: refund reconciliation with System 1 and System 2
 
-Intent: `specs/intent-refund-reconciliation.md` · Status: draft v3, second grill open · 2026-12-26
+Intent: `specs/intent-refund-reconciliation.md` · Status: draft v4, second panel review · 2026-12-26
 
 ## Ask
 
@@ -722,3 +722,162 @@ AC-29 is checked by reading, and the console by a browser check.
   Recommendation: yes.
 - **I-6.** Is V-7 acceptable, since it narrows the automatic closing agreed in G-2?
   Recommendation: yes.
+
+## Second grill answers, 2026-12-26
+
+The originator accepted every recommendation: I-1 local accounts, I-2 the five roles, I-3 nobody
+decides cases in a run they started, I-4 the guardrail numbers as starting points, I-5 the scoring
+definitions, I-6 automatic closing only under V-7. All six questions are closed.
+
+## Interfaces for other agents (MCP and A2A), 2026-12-26
+
+This section extends *Build contract v3*.
+
+### Facts
+
+Checked on 2026-12-26 in the live specifications and in the installed packages.
+
+- **F-16.** `mcp` 2.4.1 supports MCP revision 2026-07-28, and earlier revisions for older clients.
+  That revision has no protocol sessions: a server that needs state across calls returns its own
+  handle, which the client passes back as an argument. Tasks are an optional extension.
+- **F-17.** MCP authorization is optional. Servers on HTTP *should* follow its OAuth 2.1 scheme,
+  which needs a separate authorization server. A stdio server has no request authentication.
+- **F-18.** `a2a-sdk` 1.4.1 implements A2A 1.0. Its default request handler runs the agent inside
+  the web process. The abstract `RequestHandler` can be implemented directly instead.
+- **F-19.** In A2A, `TASK_STATE_AUTH_REQUIRED` covers "an agent requiring human approval before a
+  destructive action", and approval can arrive outside the protocol. An agent may use `messageId`
+  to detect duplicates.
+- **F-20.** Both packages install beside `dbos` 3.9.0, `openai` and `typesafe-sdk` with no
+  dependency conflict. They have not been run together.
+
+### Decisions
+
+| # | Decision | Rejected | Why |
+|---|---|---|---|
+| X-1 | The console, MCP and A2A all call one service layer, which checks permissions and writes the audit log. | Logic in each interface | A rule missed in one interface would be a way round it |
+| X-2 | Other agents can read and can start an investigation. They can never approve, reject, replace, post, kill, restart, start full runs or manage users, and no such tool is offered. | An approval tool with extra checks | A person approves every correction (D-10) |
+| X-3 | An investigation names an existing case. Callers cannot send records, notes or free text into it. | Accepting new cases | Invented records would lead to real-looking corrections; notes are the attack route |
+| X-4 | Each investigation from another agent is a run of one case, with the usual limits and settings snapshot. | Joining an existing run | Budget, ledger scope and ownership stay simple |
+| X-5 | Every client is registered to a person, its owner. The owner counts as the one who started its runs, so cannot decide those cases. | Anonymous clients | Otherwise a client would be a way round I-3 |
+| X-6 | Clients use random access tokens, issued from the command line, shown once and stored as hashes. A token is for MCP or for A2A, never both, lasts 30 days and can be revoked at once. | A full OAuth server | F-17. OAuth would need another service. The README states the limit: clients that support only OAuth cannot connect |
+| X-7 | MCP uses Streamable HTTP at `/mcp`. There is no stdio server. | stdio | F-17: it could not tell who is calling |
+| X-8 | Long work returns a handle at once; the caller asks for progress with it. | Holding the request open; the Tasks extension | Survives a worker restart and works with older clients |
+| X-9 | A2A implements `RequestHandler` over the application store and DBOS. It does not use the default handler or its task store. | The default handler | F-18: it would run work outside DBOS and lose it in a crash |
+| X-10 | The A2A workflow ID comes from the client ID and `messageId`. A resend returns the same task. A reused `messageId` with different content is refused. | New work for each message | Resending after a dropped connection must not cost twice |
+| X-11 | A2A offers send, stream, get, list, cancel and subscribe. Push notifications are declared as unsupported. | Webhooks | Calling an address chosen by a caller needs its own protection |
+| X-12 | The project receives A2A requests and ships a small demo client. System 2 does not call outside agents. | Outbound calls now | It would let outside text into System 2 and send case data out. A later release can add it |
+| X-13 | Built after the core works. The core does not depend on it. | Building both at once | The interfaces only pass requests to the core |
+
+### Permissions and limits
+
+Clients get scopes, not roles. Anything not listed is refused.
+
+| Scope | Allows |
+|---|---|
+| `cases:read` | List and read cases, without notes |
+| `investigations:read` | Read investigations this client started |
+| `investigations:create` | Start an investigation; cancel its own |
+| `reports:read` | Read total cost and the evaluation report |
+
+- A client sees only its own investigations. Another client's handle gives the same "not found" as
+  one that does not exist.
+- Limits for each client: 30 requests a minute, 3 open investigations and $0.25 a day. They apply
+  on top of the overall budget. Request bodies are limited to 64 KB.
+- Refusals and limits reached appear in the audit log and the console, with the client's name.
+- Disabling the owner's account disables their clients.
+- Host and Origin rules (V-18) apply, with one difference: requests that carry a valid client token
+  and no Origin are allowed, because agents are not browsers. Session cookies are never accepted
+  on `/mcp` or the A2A endpoints, and client tokens never on console endpoints.
+- System 2's explanations can repeat text from notes. They are returned in a field marked as
+  untrusted, so that a calling agent can treat them as data.
+
+### MCP tools
+
+| Tool | Scope | Returns |
+|---|---|---|
+| `list_cases(status?, cursor?)` | `cases:read` | A page of at most 50 cases |
+| `get_case(case_id)` | `cases:read` | Records and calculated facts |
+| `start_investigation(case_id, request_id)` | `investigations:create` | A handle; the same `request_id` returns the same handle |
+| `get_investigation(handle)` | `investigations:read` | State, which system handled it, reasons, proposal, cost |
+| `cancel_investigation(handle)` | `investigations:create` | Final state |
+| `get_report()` | `reports:read` | Cost by system and the evaluation verdict |
+
+Tools have typed results and descriptions that say what they cannot do. Read tools are marked as
+read-only.
+
+### A2A
+
+The Agent Card at `/.well-known/agent-card.json` is public. It lists one skill, "investigate a
+refund exception", JSON-RPC, streaming, bearer authentication and no push notifications. It names
+no cases, users or internal details. A request holds one data part: `{"case_id": "..."}`.
+
+| Case state | A2A task state |
+|---|---|
+| `queued` | `SUBMITTED` |
+| `investigating` | `WORKING` |
+| `in_review` | `AUTH_REQUIRED`, with a message that a person must decide in the console |
+| `decision_queued` | `WORKING` |
+| `posted`, `closed_no_correction` | `COMPLETED`, with the result as a data artifact |
+| `closed_rejected` | `COMPLETED`, with the outcome "rejected by a person" |
+| cancelled by the client | `CANCELED` |
+| unknown case, wrong format, limit reached | `REJECTED`, with the reason |
+| workflow error | `FAILED` |
+
+- A message sent to a task in `AUTH_REQUIRED` never counts as approval. The reply repeats where
+  the decision is made.
+- Cancelling is possible until a decision is queued. If both arrive together, whichever is saved
+  first stands. This adds the case state `cancelled`.
+- Streams read saved state, so a client can reconnect after a kill and carry on.
+
+### Telemetry
+
+Requests get a span with the interface, the operation and a pseudonymous client ID. A trace
+context sent by a caller is recorded as a link, never as the parent, because it is not trusted.
+Tokens and Authorization headers are never logged. Evaluation runs never go through these
+interfaces.
+
+### Demo
+
+`recon demo a2a` starts a client that finds the Agent Card, sends a case, follows it through a
+worker kill and restart, reports that it is waiting for a person, and finishes once the case is
+decided in the console. The README shows how to add the MCP server to Claude Code.
+
+### Tasks
+
+T10 also owns `service.py` (X-1). T12 moves to the end.
+
+| Task | After | Owns | Red first | Criteria |
+|---|---|---|---|---|
+| T13 Clients and MCP | T10 | `clients.py`, `mcp_server.py`, `cli/clients.py` | Every tool against every scope, revoked and wrong-interface tokens, limits, repeated `request_id` | AC-30 to 33 |
+| T14 A2A | T13 | `a2a_server.py`, `cli/demo_a2a.py` | State table, repeated `messageId`, cancel against decide, reconnect after a kill | AC-34 to 37 |
+
+### Acceptance Criteria
+
+- **AC-30** The official MCP client lists the tools and completes an investigation over HTTP.
+- **AC-31** Every tool and A2A operation refuses a missing, expired, revoked or wrong-interface
+  token, and one without the needed scope.
+- **AC-32** No tool or A2A message can decide, post, or control the worker. A test compares the
+  offered operations with the allowed list.
+- **AC-33** Client limits hold under parallel requests, and one client cannot read another's work.
+- **AC-34** The official A2A client completes the demo, including a worker kill, and the ledger
+  has one row.
+- **AC-35** A resent `messageId` or `request_id` starts no second investigation and no second paid
+  call.
+- **AC-36** A task waiting for a person shows `AUTH_REQUIRED`, and a message saying "approved"
+  does not change the case.
+- **AC-37** The owner of a client cannot decide cases that client started.
+
+### Validation Commands
+
+```bash
+uv run pytest tests/clients tests/mcp tests/a2a    # AC-30 to 33, 35 to 37
+uv run recon demo a2a --check                      # AC-34, replay mode, no keys
+```
+
+### Open questions
+
+The defaults above are built unless the originator changes them:
+
+- **P-1.** May other agents only investigate existing cases (X-3)?
+- **P-2.** Are access tokens enough, without OAuth (X-6)?
+- **P-3.** Is receiving A2A requests enough for now, without System 2 calling other agents (X-12)?

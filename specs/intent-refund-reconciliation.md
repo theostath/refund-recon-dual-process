@@ -99,3 +99,8 @@ rules, tool call limits etc."
 - The console identifies who is using it.
 - What a user may do depends on permission rules.
 - The models work inside explicit guardrails, including limits on tool calls.
+
+## Amendment, 2026-12-26: open to other agents
+
+The originator added: "I would like to expose the capabilities of my agent via an MCP server and
+set up A2A communication capabilities."
