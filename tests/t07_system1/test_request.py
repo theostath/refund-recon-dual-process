@@ -77,6 +77,40 @@ def test_options_can_be_told_apart_by_their_descriptions() -> None:
     assert len({json.dumps(text, sort_keys=True) for text in options.values()}) == 5
 
 
+def test_each_due_is_explained_by_who_cancelled() -> None:
+    """With a fee, one amount fits a customer who cancelled and the other an airline that did."""
+    whole = candidate(3, "refund_too_low", 118_445, ("payment-1", "refund-1"), "customer")
+    less_fee = candidate(
+        4, "refund_too_low", 114_445, ("fare-1", "payment-1", "refund-1"), "customer"
+    )
+    options = sent(make_facts(whole, less_fee)).question("order_a")["criteria"]
+    explained = {
+        c.id: json.dumps(
+            {k: v for k, v in options[c.id].items() if k not in ("meaning", "records")}
+        )
+        for c in (whole, less_fee)
+    }
+    assert "airline cancelled" in explained[whole.id]
+    assert "customer cancelled" not in explained[whole.id]
+    assert "customer cancelled" in explained[less_fee.id]
+    assert "airline cancelled" not in explained[less_fee.id]
+
+
+def test_an_option_shows_the_booking_a_refund_would_move_to() -> None:
+    options = sent(make_facts(MOVE_A, MOVE_B)).question("order_a")["criteria"]
+    for move, other in ((MOVE_A, MOVE_B), (MOVE_B, MOVE_A)):
+        shown = json.dumps(options[move.id])
+        assert str(move.target_record_id) in shown
+        assert str(other.target_record_id) not in shown
+
+
+def test_the_sign_of_the_settlement_countdown_is_explained_correctly() -> None:
+    """`as_of_to_settlement_due` is negative once the airline is late."""
+    text = json.dumps(sent().question("order_a")["instructions"])
+    (sentence,) = [part for part in re.split(r"(?<=\.) |\"", text) if "settlement_due`" in part]
+    assert re.search(r"(below zero|negative).*(passed|late|overdue)", sentence)
+
+
 def test_every_question_is_written_out() -> None:
     # Jev never sees question names.
     request = sent()
