@@ -79,3 +79,14 @@ New idea. It develops use case E2, "Finance reconciliation agent for bookings an
 from the author's use-case report of 22 December 2026, together with the "neuro-architected
 AI" trend in the trends report of the same date and the durable execution report of
 15 December 2026.
+
+## Amendment, 2026-12-26: local copy of the telemetry
+
+The originator confirmed the intent and a limit of about $5 of OpenRouter spend for the whole
+build, and added a requirement:
+
+- All tracing, cost and evaluation data must also be kept locally and shown in the local
+  console, so that the project does not depend on Langfuse's 30-day history on the free plan
+  and can be operated without opening Langfuse.
+- Sending the data to both places through OpenTelemetry is preferred to fetching it back from
+  Langfuse.
