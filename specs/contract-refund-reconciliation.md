@@ -494,6 +494,11 @@ AC-29 is checked by reading, and the console also by a browser check.
 - **5.3**, from writing the T6 tests: operators cancel cases, nobody changes their own role, and a
   `book_limit` item can be decided again but not posted past the limit.
 
+### Next, outside this contract
+
+A read-only "ask about this case" box in the console, after T11 and T12. It has its own intent,
+`specs/intent-ask-about-case.md`, and gets its own spec before it is built.
+
 ## 15. AC status
 
 Not started.
