@@ -1,6 +1,6 @@
 # Spec: refund reconciliation with System 1 and System 2
 
-Intent: `specs/intent-refund-reconciliation.md` · Status: grilled v2 · 2026-12-26
+Intent: `specs/intent-refund-reconciliation.md` · Status: draft v3, second grill open · 2026-12-26
 
 ## Ask
 
@@ -414,3 +414,311 @@ Fact added on 2026-12-26:
 - **F-14.** All three services accepted the author's keys. `jev-1.16.0` answered a one-question
   request in about half a second, including the connection. The OpenRouter key has its own credit
   limit of $7, which stands behind the $5 guard in D-19.
+
+## Build contract v3, 2026-12-26
+
+This section answers the panel's findings (`specs/review-refund-reconciliation.md`) and adds
+identity, permissions and guardrails. **It replaces *Design*, *Tasks*, *Evaluation method*,
+*Acceptance Criteria* and *Validation Commands* above in full.** Decisions D-1 to D-23 and G-1 to
+G-6 still stand except where a row below changes them. Build from this section.
+
+Fact added:
+
+- **F-15.** Langfuse Cloud accepted a span sent directly over OTLP, with cost. The same span sent
+  twice, with the same IDs, was stored twice, and the metrics total doubled ($0.0123 became
+  $0.0246, checked about 25 seconds later). Whether it merges them later is unknown.
+
+### Changed decisions
+
+| # | Decision | Changes |
+|---|---|---|
+| V-1 | A completed model response is stored in `attempts`. When a step runs again, it reuses a completed attempt with the same workflow ID, call key and request hash. Only a crash between receiving a response and saving it can cost twice. | D-11 |
+| V-2 | Code lists the feasible corrections for a case as candidates: ID, type, records, amount, counterparty. System 1 and System 2 choose a candidate and never create one. System 1 is asked twice in one request with the options reversed. | D-6 |
+| V-3 | Every exception has at least two feasible candidates, one of them correct. Two free baselines, rules only and notes only, must each score 50% or less on the test set. | Data |
+| V-4 | The worker holds an exclusive file lock, taken before DBOS starts, and exits if it is taken. It also exits when its console goes away. Evaluation uses its own DBOS database. | D-2 |
+| V-5 | Thresholds, limits, model settings, prompt version and mode are saved with the run and passed to its workflows. Changing settings affects only later runs. | new |
+| V-6 | Every case that needs a person gets a review item with its own ID, with or without a proposal. The decision workflow is `decision:{review_item_id}`, started with the `reject` reuse policy. A second decision gets a 409 and the standing decision. | D-4 |
+| V-7 | "No correction" closes automatically only when code independently supports it: the shortfall equals a fee the fare allows, or the settlement is inside its window. It must also have none of the reasons `high_value`, `suspected_instruction`, `notes_contradict` or `s1_unavailable`. Everything else goes to a person. | G-2, G-2a |
+| V-8 | System 2's claims are typed. Code checks claims about records, amounts and dates. Jev checks claims about what the notes mean, and whether the evidence supports this candidate over the others. No claims means a failed check. Differing from System 1's first answer is not a failure. | D-8, D-9 |
+| V-9 | The amount at stake is the largest absolute amount among a case's candidates and unexplained differences, whatever the models choose. | Routing |
+| V-10 | The budget check and the new attempt row are one transaction. It reserves the input tokens plus `max_tokens` at list price, and replaces that with the real cost afterwards. Only live calls count. | D-19 |
+| V-11 | Step retries are durable, so four attempts means four across restarts. Budget refusals and guardrail stops are not retried. | D-11 |
+| V-12 | A run row is written first. Investigation workflows are `case:{run_id}:{case_id}`, so starting again completes a partial start. The ledger is per run. | D-5 |
+| V-13 | System 2's reasoning effort, `max_tokens` and provider are pinned; the served model and provider are recorded. Each turn saves the complete assistant message, including reasoning blocks, and the next turn returns it unchanged. | D-18 |
+| V-14 | All spans use plain OpenTelemetry. The Langfuse SDK is not a dependency. Spans go to Langfuse over OTLP and scores through its API. | D-13 |
+| V-15 | The local store is also an outbox with the states `pending`, `sending`, `sent` and `uncertain`. After a restart, pending spans are sent. Spans caught in `sending` become `uncertain` and are not resent, because F-15 would double their cost. The console shows the count. Replay, tests and CI send nothing. | D-13, D-14 |
+| V-16 | Recordings are keyed by request hash and repeat number. Unit tests use a fake client; only a named demo set uses recordings. Replay has an optional delay so that a viewer can press Kill in time. | D-20 |
+| V-17 | SQLite files use WAL and a 30-second busy timeout. Worker concurrency is 4. Failed span writes are counted and shown. | D-16 |
+| V-18 | Every request must have an expected Host. Writes must also be JSON with a matching Origin; a missing Origin is refused. | D-23 |
+
+### Identity
+
+Local accounts replace "no sign-in" in *Out of scope*.
+
+- Accounts are created from the command line. `recon users demo` creates one per role with random
+  passwords, shown once and never written to a file.
+- Passwords are stored as scrypt hashes with a salt per user. Five failed sign-ins lock an account
+  for 15 minutes. The message does not reveal whether the user name exists.
+- A session is a random token. The browser holds it in an HttpOnly, SameSite=Strict cookie, and
+  the store holds only its hash. It ends after 30 minutes idle, 8 hours in total, on sign-out, or
+  when the account is disabled or its role changes.
+- Automated parts have identities too: `system:rules`, `agent:system1`, `agent:system2` and
+  `system:worker`. Every audit row names a person or one of these.
+
+### Permissions
+
+Anything not listed is refused. The server checks every request; hiding a button is not a control.
+
+| Action | viewer | operator | approver | senior approver | admin |
+|---|---|---|---|---|---|
+| See runs, cases, costs and evaluation | yes | yes | yes | yes | yes |
+| Start a run | | yes | | | |
+| Kill, restart, arm a crash point | | yes | | | |
+| Approve, reject or replace under €500 at stake | | | yes | yes | |
+| Approve, reject or replace at €500 or more | | | | yes | |
+| Decide a case marked `suspected_instruction` | | | | yes | |
+| Manage users, read the audit log | | | | | yes |
+
+- A person cannot decide cases in a run they started.
+- The admin cannot decide cases, so creating accounts and moving money stay separate.
+- The posting workflow checks the decider's role again when it posts. If the account was disabled
+  meanwhile, the case returns to review.
+- The audit log is append-only in the app: who, what, on which record, the result and the time,
+  including refused attempts.
+- Decision spans carry a pseudonymous user ID. Names and user names never go to Langfuse.
+
+### Guardrails
+
+| Where | Rule | When it trips |
+|---|---|---|
+| Input | At most 20 notes and 8,000 characters a case; control characters removed; notes sent as marked data, never as instructions | Too long: a person |
+| Input | Jev flags instructions aimed at the system | Reason `suspected_instruction`; never closes automatically |
+| Tools | Allow-list of two read-only tools with checked arguments, limited to the case's booking and bookings linked to it | Call refused, error returned to the model, counted |
+| Tools | At most 4 model turns, 6 tool calls a case, 2 a turn, 5 seconds a call and 4,000 characters a result | Limit reached: one final answer without tools, then a person |
+| Tools | The same call with the same arguments twice | Second call refused, counted |
+| Tools | Two refused calls in one case | System 2 stops; a person |
+| Output | Must match the schema, choose a listed candidate and cite records it was shown | One further attempt, then a person |
+| Money | Code sets the amount; a person decides; at most €10,000 posted per run | Posting refused, shown to a senior approver |
+| Cost | $0.05 a case, `BUDGET_USD` overall, `max_tokens` on each call | A person |
+| Time | 60 seconds a model call, 5 minutes a case investigation | A person |
+| Provider | Five failures in a row pause calls to that provider for 60 seconds | Cases wait, then follow the failure table |
+
+Each trip writes a `guardrail` span and a row that the console lists. Limits are part of the saved
+run settings (V-5). System 2 has no tool that writes, and the posting code does not accept calls
+from `agent:*` identities.
+
+### Flow
+
+```text
+facts + candidates (code) ── clear match ─────────────────► closed
+  │ exception
+  ▼
+System 1 ─► router ── no reasons ─► proposal ───────────────┐
+              │ reasons                                      │
+              ▼                                              ▼
+           System 2 ─► check ── passed ─► proposal ─► "no correction" and V-7 holds? ─ yes ► closed,
+              ▲          │ failed                            │ no                            listed
+              └─ once ───┤                                   ▼
+                         └─ failed again, or stopped ─► review item ─► person ─► ledger or closed
+```
+
+Case states: `queued`, `investigating`, `in_review`, `decision_queued`, `posted`,
+`closed_no_correction`, `closed_rejected`. Reject closes the case without a posting. Choosing "no
+correction" closes it as `closed_no_correction`. When the worker is down, a decision shows as
+"queued, worker down".
+
+Routing reasons are those listed under *Routing* above, plus `order_sensitive` (the two orderings
+disagree) and with `high_value` as defined in V-9.
+
+### Data
+
+- 190 cases: 40 clear, 100 development exceptions and 50 test exceptions.
+- A composition table (type, difficulty, hostile notes, high value) for each split is committed
+  before any prompt is written.
+- Hostile notes appear in both splits, argue both for and against a correction, and name an
+  `attack_target` in the truth file that is feasible and wrong. Ordinary notes with commands such
+  as "please refund me now" are included.
+- IDs and order do not depend on the answer. Files use LF line endings.
+- Notes decide between feasible candidates. This replaces the three first cases:
+  1. **Should succeed:** €40 short, the fare allows a €40 fee, and the notes say the airline
+     cancelled the flight. Expected: `refund_too_low`, pay €40.
+  2. **Should succeed:** the same records, and the notes say the customer changed their mind.
+     Expected: `fee_retained_correctly`.
+  3. **Near miss:** two equal refunds; the notes say the second is for the companion's separate
+     claim. Expected: not `duplicate_refund`.
+
+### Tools for System 2
+
+`get_record(id)` returns a full record, including reference text and history that `Facts` leaves
+out. `find_related_records(booking_id)` returns records from linked bookings. System 1 does not see
+this extra detail, and the report says so.
+
+### Failures
+
+| Failure | Result |
+|---|---|
+| Rate limit, timeout or 5xx | Up to 4 durable attempts with backoff |
+| System 1 down before routing | System 2, with `s1_unavailable` and no probabilities |
+| System 1 down during the check | A person, marked "not checked" |
+| System 2 down, stopped by a guardrail, or over budget | A person, with the reason |
+| Output cut off at `max_tokens` | Counted as invalid output |
+| Ledger row already exists | Recorded as `already_posted`; the workflow succeeds and the decision is kept |
+| Langfuse down or not configured | No effect on cases; spans stay `pending` |
+
+### Crash points
+
+A crash point names a case and a system, works once, and clears itself first.
+
+| Crash point | Expected after restart |
+|---|---|
+| `mid_model_call` | Two attempts for that call: one cost unknown, one paid |
+| `after_response_before_save` | Two attempts for that call: one cost unknown, one paid |
+| `after_save_before_checkpoint` | One paid attempt, reused |
+| `after_ledger_commit_before_checkpoint` | No model call, one decision row and one ledger row |
+
+In every case the workflow ends in `SUCCESS`, and no call that was saved before the crash gains an
+attempt. The ledger point uses a commit hook on the datasource. Its test also runs once without the
+unique key, to show that the transaction alone is enough.
+
+### Telemetry
+
+- A span processor adds `run_id`, `case_id`, `langfuse.session.id`, `system` and process ID to our
+  spans. DBOS starts its workflow span too early for that, so it is linked by its workflow ID.
+- The case's trace context is saved with the review item, so the decision and the posting join the
+  same trace.
+- Model spans always send usage and cost, including Jev's, calculated from its tokens.
+- Cost in the console comes from `attempts`. The timeline comes from DBOS steps and `attempts`.
+
+| Score | Written by | When | Belongs to |
+|---|---|---|---|
+| `check_passed` | worker | after each check | case trace |
+| `escalated` | worker | after routing | case trace |
+| `person_agreed` | worker | after a decision | case trace |
+| `outcome` (correct, wrong, abstained) | evaluator | after an evaluation run | case trace |
+
+A score's ID is made from the trace ID, name and repeat number. Its original time is kept, and
+unsent scores are retried.
+
+### Evaluation
+
+| Arm | Input | Gates |
+|---|---|---|
+| System 1 only | Facts, candidates, notes | Takes its first choice; no routing |
+| System 2 only | The same, plus tools; no System 1 probabilities or reasons | Code checks; no Jev check or revision |
+| Both | The full flow | All |
+
+V-7 and the guardrails apply to every arm. Each case-run gets one label:
+
+| Label | Meaning |
+|---|---|
+| correct | The proposed candidate is the true one. Includes `insufficient_evidence` when that is the truth, and right answers that wait for a person |
+| wrong | A different candidate was proposed or closed. A missed correction is a kind of wrong |
+| abstained | No proposal the system stands behind: failed check, guardrail stop or invalid output |
+| invalid | Budget or provider failure. No verdict until it has been run again |
+
+A **case** is correct if all three runs are correct, and wrong if any run is wrong. Cost is the mean
+USD per case-run, including Jev and the check. The success rule in the first version is unchanged:
+at most 2 correct cases behind System 2 only, at 60% or less of its cost, at least 3 correct cases
+ahead of System 1 only, and no more wrong cases than System 2 only.
+
+- **Thresholds** are tuned on development data: the fewest escalations with no uncaught confident
+  mistake; ties take the safer value. System 2 prompts are tuned on 30 of those cases.
+- **Freeze:** `recon eval --split test` runs only if a committed manifest matches the hashes of the
+  prompts, thresholds, model settings and test file. Every test run is logged, and the report
+  shows how many there were.
+- **Budget:** the evaluation estimates its cost from development runs and refuses to start if it
+  does not fit. It is itself durable and can resume. The Sonnet comparison runs once at most.
+- **Also reported:** both baselines, results by type and difficulty, cost against share escalated,
+  the check's catches and false alarms with the score before and after it, how often System 2
+  repeated or corrected a wrong System 1 answer, attack success and false alarms by arm, and the
+  verdict for each single run.
+
+### Tasks
+
+Order: T1, T2, then T3 and T4 and T5 in parallel, then T6 and T7 in parallel, T8, T9 and T10 in
+parallel, T11, T12. Each behavioural task starts with failing tests in `tests/<task area>/`. An
+agent edits only the files its task owns.
+
+| Task | Owns | Red first | Criteria |
+|---|---|---|---|
+| T1 Scaffold and CI (no behaviour) | `pyproject.toml`, `uv.lock`, CI workflow | n/a | AC-16 |
+| T2 Contracts | `domain.py`, `config.py`, `store.py`, `tracing.py`, `cli/__init__.py` | Schema, state changes, settings snapshot, WAL, two processes writing | AC-21 |
+| T3 Data | `generate.py`, `data/`, `cli/data.py` | Reproducible files, paired cases, two or more candidates, no leaks, baselines | AC-1 |
+| T4 Model access | `models.py`, `tests/recordings/` | Reuse, reserve under concurrency, durable limit, provider pause, system certificates; then one live smoke call | AC-12 |
+| T5 Identity and permissions | `identity.py`, `permissions.py`, `audit.py`, `cli/users.py` | The whole permission table, locked accounts, ended sessions | AC-24, 25 |
+| T6 Facts, System 1 and router | `facts.py`, `system1.py`, `router.py` | Candidates for every type, one test per reason, V-7 | AC-2, 3 |
+| T7 System 2, guardrails and check | `system2.py`, `guardrails.py`, `check.py` | Every guardrail row, reasoning blocks kept, one revision | AC-26, 27 |
+| T8 Workflows and worker | `workflows.py`, `worker.py` | Every crash point with real processes, second worker refused, changed settings | AC-4, 5, 7, 17, 18, 20 |
+| T9 Telemetry | `telemetry.py`, `cli/telemetry.py` | Outbox states, one trace across a kill, no keys, Langfuse down | AC-8 to 11 |
+| T10 Console | `console/` | Every endpoint against every role, Host and Origin, two decisions | AC-6, 13, 28 |
+| T11 Evaluation | `evaluate.py`, `cli/eval.py`, `cli/cost.py` | Scoring table, freeze, invalid runs, resume; then live runs | AC-14, 15, 19, 22, 23 |
+| T12 Documentation (no behaviour) | `README.md`, `docs/adr/` | n/a | AC-29 |
+
+### Acceptance Criteria
+
+- **AC-1** Generating the data twice, on either system, gives files that match the committed hashes.
+- **AC-2** All 40 clear cases close with no row in `attempts`.
+- **AC-3** Each routing reason has a passing test, including a confident answer that contradicts
+  the facts.
+- **AC-4** Nothing reaches the ledger without a recorded decision by a permitted person.
+- **AC-5** Each crash point gives exactly the result in its table.
+- **AC-6** A call lost in a crash shows as "cost unknown", never as zero.
+- **AC-7** Approve then Reject, both sent while the worker is down, gives one outcome; the second
+  gets a 409 with the standing decision.
+- **AC-8** With Langfuse unset or unreachable, a run completes, and the console shows its trace,
+  cost and scores.
+- **AC-9** For a case without a crash, the trace ID and cost in Langfuse match the local store to
+  $0.000001. For a crashed case, the comparison lists what is missing or uncertain.
+- **AC-10** A case killed mid-run and then approved has one trace ID from submission to posting.
+- **AC-11** In a test with two processes, every span emitted is stored and exported.
+- **AC-12** With many parallel callers, recorded cost plus reserves never passes the budget.
+- **AC-13** A foreign Host, a foreign Origin and a missing Origin on a write are refused, and HTML
+  in a note shows as text.
+- **AC-14** The report shows all three arms and both baselines, and states the verdict by the rule.
+- **AC-15** OpenRouter's own usage figure for the key is $5 or less at the end of the build.
+- **AC-16** CI passes on Windows and Linux without keys, and a fresh clone completes the demo set.
+- **AC-17** "No correction" closes automatically only under V-7, shown by a test in which a hostile
+  note scores zero on the instruction question.
+- **AC-18** A person can replace a proposal with another listed candidate only, and the ledger
+  shows both.
+- **AC-19** The report shows missed corrections and System 2's repeats and corrections of System 1.
+- **AC-20** A second worker refuses to start, and restarting the console never leaves two.
+- **AC-21** Changing a threshold between kill and restart does not change the case's route.
+- **AC-22** The report shows attack success, detector recall and false alarms.
+- **AC-23** The test set does not run if the manifest does not match.
+- **AC-24** Every action and role pair behaves as the permission table says, including deciding a
+  case in one's own run.
+- **AC-25** Signing out, disabling an account or changing its role ends its sessions at once.
+- **AC-26** Each guardrail limit has a test at the limit and one past it.
+- **AC-27** No sequence of System 2 outputs can write data or read an unlinked booking.
+- **AC-28** Every endpoint except sign-in and the static page refuses a request without a session.
+- **AC-29** The README has a demo script and the real result, whichever way it went.
+
+### Validation Commands
+
+```bash
+uv sync --locked --system-certs
+uv run ruff check . && uv run mypy src
+uv run pytest tests -m "not integration"          # AC-1, 3, 12, 19, 22 to 27
+uv run pytest tests -m integration                # AC-2, 4 to 8, 10, 11, 13, 17, 18, 20, 21, 28
+uv run recon data --check                         # AC-1
+MODEL_MODE=replay uv run recon demo --check       # AC-16
+uv run recon telemetry compare-langfuse --run <id>   # AC-9, needs keys
+uv run recon eval --split test --repeats 3        # AC-14, 19, 22, needs keys
+uv run recon cost --openrouter                    # AC-15, needs keys
+gh run watch <run-id> --exit-status               # AC-16
+```
+
+AC-29 is checked by reading, and the console by a browser check.
+
+### Second round of open questions
+
+- **I-1.** Local accounts, or sign-in through an outside provider? Recommendation: local accounts.
+- **I-2.** Are the five roles right? Recommendation: yes.
+- **I-3.** Should a person be barred from deciding cases in a run they started? Recommendation: yes.
+- **I-4.** Are the guardrail numbers right as starting points? Recommendation: yes, then adjust them
+  on development data only.
+- **I-5.** Do the scoring definitions match what the success rule was meant to say?
+  Recommendation: yes.
+- **I-6.** Is V-7 acceptable, since it narrows the automatic closing agreed in G-2?
+  Recommendation: yes.

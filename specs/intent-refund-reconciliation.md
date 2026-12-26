@@ -90,3 +90,12 @@ build, and added a requirement:
   and can be operated without opening Langfuse.
 - Sending the data to both places through OpenTelemetry is preferred to fetching it back from
   Langfuse.
+
+## Amendment, 2026-12-26: guardrails, identity and permissions
+
+The originator added: "we have to set guardrails, identification of the user and user permission
+rules, tool call limits etc."
+
+- The console identifies who is using it.
+- What a user may do depends on permission rules.
+- The models work inside explicit guardrails, including limits on tool calls.
