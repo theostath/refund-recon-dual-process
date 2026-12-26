@@ -41,6 +41,7 @@ CASES = (
     "violations",
     "unknown-to-worker",
     "cancelled",
+    "cancelled-retry",
 )
 LATER = ("outside", "arm-1", "arm-2", "arm-both", "no-recording")
 
@@ -206,6 +207,17 @@ def test_cancelling_during_a_call_stops_the_case(flow: Flow) -> None:
     ]
     # What was asked is still accounted for.
     assert world.view(flow.run_id, name).cost_nusd == JEV_COST + SYSTEM2_COST
+
+
+def test_a_cancelled_case_is_not_tried_again(flow: Flow) -> None:
+    """A call that failed would be repeated, but nobody needs its answer any more."""
+    world, name = flow.world, "cancelled-retry"
+    wait_until(lambda: "system2" in world.requests(name), "the call that will fail")
+    world.service.cancel_case(actor=world.operator, run_id=flow.run_id, case_id=f"case-{name}")
+    (world.folder / f"release-{name}").touch()
+    world.wait_success(case_target(flow.run_id, name))
+    assert world.view(flow.run_id, name).state == "cancelled"
+    assert world.requests(name) == ["system1", "system2"]
 
 
 def test_everything_is_stored_without_langfuse(flow: Flow) -> None:

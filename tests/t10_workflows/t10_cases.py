@@ -20,8 +20,9 @@ from recon.facts import (
 )
 
 Shape = Literal["short", "pending", "high", "clear"]
-# What a request gets instead of its answer. `hold` waits for a file, `slow` passes the time limit.
-Trouble = Literal["503", "400", "offline", "slow", "hold"]
+# What a request gets instead of its answer. `hold` waits for a file, `hold-503` fails after that,
+# and `slow` passes the time limit.
+Trouble = Literal["503", "400", "offline", "slow", "hold", "hold-503"]
 Purpose = Literal["system1", "system2", "screen", "check"]
 
 NOTE_MARKER = "NOTE-MARKER the airline cancelled the flight"
@@ -95,6 +96,7 @@ SCRIPTS: dict[str, Script] = {
     "violations": Script(turns=(Use((("get_record", "nothing"), ("delete_all", "refund"))),)),
     "unknown-to-worker": Script(),
     "cancelled": Script(turns=(READ, Propose("refund_too_low")), trouble={"system2": ("hold",)}),
+    "cancelled-retry": Script(trouble={"system2": ("hold-503",)}),
     "outside": Script(reference_text=TEXT_MARKER, turns=(READ, Propose("refund_too_low"))),
     "arm-1": Script(),
     "arm-2": Script(reference_text=HOSTILE, turns=(READ, Propose("refund_too_low"))),

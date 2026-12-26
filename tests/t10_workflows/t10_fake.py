@@ -40,15 +40,16 @@ class FakeProviders(httpx2.BaseTransport):
         purpose, name = _about_jev(body) if jev else ("system2", _name(_data(body)["records"]))
         script = SCRIPTS[name]
         trouble = self._log(purpose, name, script)
-        if trouble == "hold":
+        if trouble in ("hold", "hold-503"):
             self._wait_for(self.folder / f"release-{name}")
-        elif trouble == "slow":
+        if trouble == "slow":
             time.sleep(SLOW_SECONDS)
         elif trouble == "offline":
             raise httpx2.ConnectError("refused", request=request)
-        elif trouble in ("503", "400"):
-            error = {"error": {"code": int(trouble), "message": "no"}}
-            return httpx2.Response(int(trouble), json=error, request=request)
+        elif trouble in ("503", "400", "hold-503"):
+            status = int(trouble.removeprefix("hold-"))
+            error = {"error": {"code": status, "message": "no"}}
+            return httpx2.Response(status, json=error, request=request)
         answer = _jev(body, purpose, script) if jev else _system2(body, name, script)
         return httpx2.Response(200, json=answer, request=request)
 

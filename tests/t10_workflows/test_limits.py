@@ -33,6 +33,7 @@ def running(worlds: Callable[..., World]) -> Running:
             "provider_failures": 2,
             "provider_pause_seconds": PAUSE_SECONDS,
             "call_timeout_seconds": 1,
+            "model_attempts": 3,  # as many as the paused case makes: the wait is not one
         },
     )
     world.start_worker(queue_seconds=0.3)
