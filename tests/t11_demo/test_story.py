@@ -205,6 +205,7 @@ def test_the_persons_files_are_left_alone(finished: Callable[[str], Finished]) -
         "other-model",
         "broken-worker",
         "dying-worker",
+        "dying-later",
         "no-keys",
         "bad-model",
         "record-in-replay",

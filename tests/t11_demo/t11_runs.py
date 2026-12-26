@@ -7,7 +7,7 @@ from pathlib import Path
 from typing import Any, Self
 
 from t11_fake import JEV_KEY, OPENROUTER_KEY, PLANTED, SCRIPTS, STORY
-from t11_support import Finished, Plan, execute, make_recordings
+from t11_support import KEYS, Finished, Plan, execute, make_recordings
 
 from recon.facts import compute_facts
 from recon.generate import load_served
@@ -148,7 +148,8 @@ class Runs:
             env_file=LIVE_ENV_FILE,
             providers="fake",
         )
-        self._start("check", "--check", recordings=good, terminal=[], env={"MODEL_MODE": "replay"})
+        replay = {"MODEL_MODE": "replay"} | dict.fromkeys(KEYS, SECRETS[0])
+        self._start("check", "--check", recordings=good, terminal=[], env=replay)
         # The story, then three more cases that need a person.
         answers = ["", "maybe", "YES", "n", "y", "yes"]
         self._start("person", "--all-cases", recordings=good, terminal=answers)
@@ -165,6 +166,8 @@ class Runs:
         live = {"providers": "fake", "env_file": LIVE_ENV_FILE}
         self._start("ctrl-c-in-call", "--live", **live | {"providers": "hold"}, interrupt=True)
         self._start("dying-worker", "--live", **live | {"providers": "die"})
+        late = ("--live", "--crash", "after_save_before_checkpoint")
+        self._start("dying-later", *late, **live | {"providers": "die-later"})
         self._start("no-budget", "--live", **live, env={"BUDGET_USD": "0"})
         self._start("other-model", "--model", OTHER_MODEL, "--effort", "high", recordings=good)
         self._start("broken-worker", recordings=good, broken_worker=True)

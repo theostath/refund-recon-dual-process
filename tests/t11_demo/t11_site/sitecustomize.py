@@ -30,6 +30,9 @@ def no_network(*arguments: object, **_named: object) -> NoReturn:
 note("processes.jsonl", {"pid": os.getpid(), "argv": sys.orig_argv})
 socket.getaddrinfo = no_network
 IS_WORKER = "worker" in sys.orig_argv
+if IS_WORKER:
+    keys = json.loads(os.environ["T11_KEYS"])
+    note("worker-keys.jsonl", [name for name in keys if name in os.environ])
 if IS_WORKER and os.environ.get("T11_BROKEN_WORKER"):
     os._exit(9)
 if IS_WORKER and PROVIDERS != "none":

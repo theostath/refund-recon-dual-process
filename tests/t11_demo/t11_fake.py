@@ -67,7 +67,8 @@ def _script(records: dict[str, Any]) -> Script:
 class FakeProviders(httpx2.BaseTransport):
     """Answers for the demo set. `note` gets each request.
 
-    With `hold`, System 2 never answers. With `die`, the first request ends the process.
+    With `hold`, System 2 never answers. With `die`, the first request ends the
+    process, and with `die-later` the first one to System 2.
     """
 
     def __init__(self, note: Callable[[str, object], None], mode: str = "fake") -> None:
@@ -85,7 +86,7 @@ class FakeProviders(httpx2.BaseTransport):
         with self.lock:
             line = {"system": "jev" if jev else "system2", "pid": os.getpid()}
             self.note("requests.jsonl", line)
-        if self.mode == "die":
+        if self.mode == "die" or (self.mode == "die-later" and not jev):
             os._exit(9)
         while self.mode == "hold" and not jev:
             time.sleep(1)

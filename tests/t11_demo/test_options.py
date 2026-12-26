@@ -5,7 +5,7 @@ from collections.abc import Callable
 import pytest
 from t11_fake import DEMO_SET, STORY
 from t11_runs import OTHER_MODEL
-from t11_support import Finished
+from t11_support import KEYS, Finished
 
 from recon import store
 from recon.models import SYSTEM2_MODELS
@@ -49,6 +49,13 @@ def test_live_without_keys_starts_nothing(finished: Callable[[str], Finished]) -
     assert "TYPESAFE_API_KEY" in line
     assert "OPENROUTER_API_KEY" in line
     assert (run.workers, run.demo) == ([], None)
+
+
+def test_only_a_live_worker_gets_the_keys(finished: Callable[[str], Finished]) -> None:
+    replayed, live = finished("check"), finished("recorded")
+    assert replayed.worker_keys == [[], []]
+    models = [name for name in KEYS if not name.startswith("LANGFUSE")]
+    assert live.worker_keys == [models, models]
 
 
 def test_a_model_without_recordings(finished: Callable[[str], Finished]) -> None:
@@ -104,7 +111,7 @@ def test_a_case_without_a_proposal_ends_the_demo(finished: Callable[[str], Finis
     assert run.rows(store.decisions) == []
 
 
-@pytest.mark.parametrize("name", ["broken-worker", "dying-worker"])
+@pytest.mark.parametrize("name", ["broken-worker", "dying-worker", "dying-later"])
 def test_a_worker_that_fails_is_not_the_kill(
     finished: Callable[[str], Finished], name: str
 ) -> None:

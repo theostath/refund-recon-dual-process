@@ -32,6 +32,7 @@ from recon.worker import running_worker
 
 HERE = Path(__file__).parent
 REPO = HERE.parents[1]
+KEYS = ("LANGFUSE_SECRET_KEY", "OPENROUTER_API_KEY", "TYPESAFE_API_KEY")
 DEADLINE = 150  # seconds; reached only by a failure
 WIDTH = 100
 _LABEL = re.compile(r"([A-Z][A-Za-z0-9 ]*): (.*)")
@@ -169,6 +170,11 @@ class Finished:
         """What the fake providers received."""
         return self._lines("requests.jsonl")
 
+    @property
+    def worker_keys(self) -> list[list[str]]:
+        """The names of the keys that each worker had in its environment."""
+        return self._lines("worker-keys.jsonl")
+
     # What it saved
 
     @property
@@ -236,6 +242,7 @@ def execute(folder: Path, plan: Plan) -> Finished:
         "PYTHONIOENCODING": "ascii",
         "T11_LOG": str(log),
         "T11_PROVIDERS": plan.providers,
+        "T11_KEYS": json.dumps(KEYS),
         "T11_BROKEN_WORKER": "yes" if plan.broken_worker else "",
         "T11_PLAN": json.dumps(chosen),
         **plan.env,
