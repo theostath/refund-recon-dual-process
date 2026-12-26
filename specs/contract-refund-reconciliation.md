@@ -1,6 +1,6 @@
 # Build contract: refund reconciliation
 
-Version 5.2 · 2026-12-26 · Build from this file alone.
+Version 5.3 · 2026-12-26 · Build from this file alone.
 
 `spec-refund-reconciliation.md` holds the history: the ask, facts F-1 to F-20, and the reasons for
 decisions D, G, V and X. Where it differs from this file, this file applies.
@@ -143,7 +143,8 @@ States: `queued`, `investigating`, `in_review`, `decision_queued`, and the final
 - **Posting** is one datasource transaction: check that the state is still `decision_queued`; check
   every permission again; check the book's limit of €10,000; insert the ledger row; set the state.
 - **Refused posting** marks the decision `void` with a reason and opens a new review item linked to
-  the old one, in the same transaction. For `book_limit`, a senior approver can reject or leave it.
+  the old one, in the same transaction. For `book_limit`, a senior approver can decide again, and posting
+  is refused again while the total would go over.
 - **Cancel** is possible in `queued`, `investigating` and `in_review`. The workflow checks between
   steps and in its last transaction, and stops without writing a result. A cancelled case that had
   been flagged stays visible to senior approvers.
@@ -214,14 +215,14 @@ account is disabled or its role changes.
 | Action | viewer | operator | approver | senior approver | admin |
 |---|---|---|---|---|---|
 | See runs, cases, costs, evaluation | yes | yes | yes | yes | yes |
-| Start a run, open a book | | yes | | | |
+| Start a run, cancel a case, open a book | | yes | | | |
 | Kill, restart, arm a crash point | | yes | | | |
 | Decide under €500 at stake | | | yes | yes | |
 | Decide €500 or more, `suspected_instruction` or `book_limit` | | | | yes | |
 | Manage users and clients, read the audit log | | | | | yes |
 
 Anything not listed is refused, on the server. Nobody decides cases from a run they started, or that
-a client they own started. The audit log is append-only and names a person, a client, `system:*`,
+a client they own started. Nobody changes their own role. The audit log is append-only and names a person, a client, `system:*`,
 `agent:*` or `cli:local`. Access to the machine is the trust boundary: someone with a shell can
 create accounts or edit the files. The README says so.
 
@@ -490,6 +491,8 @@ AC-29 is checked by reading, and the console also by a browser check.
   combination that has no right answer. `fee_retained_correctly` is never supported by code,
   because the same records fit a fee that is owed. `tests/t03_facts/INTERFACE.md` fixes the input
   records and the rule for each candidate.
+- **5.3**, from writing the T6 tests: operators cancel cases, nobody changes their own role, and a
+  `book_limit` item can be decided again but not posted past the limit.
 
 ## 15. AC status
 
