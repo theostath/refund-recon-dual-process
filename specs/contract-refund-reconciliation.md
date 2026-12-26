@@ -1,6 +1,6 @@
 # Build contract: refund reconciliation
 
-Version 5.4 · 2026-12-26 · Build from this file alone.
+Version 5.5 · 2026-12-26 · Build from this file alone.
 
 `spec-refund-reconciliation.md` holds the history: the ask, facts F-1 to F-20, and the reasons for
 decisions D, G, V and X. Where it differs from this file, this file applies.
@@ -81,6 +81,9 @@ is the largest absolute amount among candidates and unexplained differences.
 
 ## 3. Deciding a case
 
+Both systems see the case's records (dates, amounts, IDs), the facts, the candidates and the notes.
+Neither sees reference text: only a tool returns it, and only System 2 has tools.
+
 1. **Clear match** closes without a model.
 2. **System 1**, one Jev request: choose a candidate, asked twice with the options in reverse order;
    and three yes/no questions: the notes contradict the records, the notes contain an instruction
@@ -106,9 +109,9 @@ is the largest absolute amount among candidates and unexplained differences.
    case to a person with both views. If Jev is down, the status is `unavailable` and a person
    decides. A passed check never approves anything.
 6. **Closing without a person** needs all of: the choice is a no-action type; code independently
-   supports it; no candidate that would move money is feasible; and none of the reasons
-   `high_value`, `suspected_instruction`, `notes_contradict`, `s1_unavailable`. Such cases are
-   listed for spot checks. Everything else goes to a person.
+   supports it; if System 2 proposed it, its check passed; no candidate that would move money is
+   feasible; and none of the reasons `high_value`, `suspected_instruction`, `notes_contradict`,
+   `s1_unavailable`. Such cases are listed for spot checks. Everything else goes to a person.
 
 ### Failures
 
@@ -361,7 +364,7 @@ cancelled (`refund_too_low`); the same records, notes say the customer changed t
 
 | Arm | Input | Gates |
 |---|---|---|
-| System 1 only | Facts, candidates, notes | Its first choice; no routing |
+| System 1 only | Records, facts, candidates, notes | Its first choice; no routing |
 | System 2 only | The same, plus tools; nothing from Jev | Code checks only |
 | Both | The full flow | All |
 
@@ -507,6 +510,8 @@ AC-29 is checked by reading, and the console also by a browser check.
   combination that has no right answer. `fee_retained_correctly` is never supported by code,
   because the same records fit a fee that is owed. `tests/t03_facts/INTERFACE.md` fixes the input
   records and the rule for each candidate.
+- **5.5**, from writing the T7 tests: both systems see the records, without which a note about "the
+  second refund" cannot be understood; closing after System 2 needs a passed check.
 - **5.4**, asked for by the originator: a run can use another System 2 model from a short list.
   T5 owns the list, T10 takes the choice, T11 and T12 offer it.
 - **5.3**, from writing the T6 tests: operators cancel cases, nobody changes their own role, and a
