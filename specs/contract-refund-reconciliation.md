@@ -1,6 +1,6 @@
 # Build contract: refund reconciliation
 
-Version 5 · 2026-12-26 · Build from this file alone.
+Version 5.1 · 2026-12-26 · Build from this file alone.
 
 `spec-refund-reconciliation.md` holds the history: the ask, facts F-1 to F-20, and the reasons for
 decisions D, G, V and X. Where it differs from this file, this file applies.
@@ -18,7 +18,8 @@ and follow investigations through MCP and A2A, and can never decide anything.
 *worker* (DBOS). The worker stays down after a kill until someone presses Restart.
 
 **Stores.** Three SQLite files: DBOS, application, telemetry. WAL, 30-second busy timeout, short
-transactions, `BEGIN IMMEDIATE` for writes. Python 3.12. SQLite only; Postgres is not claimed.
+transactions, `BEGIN IMMEDIATE` for writes. Whoever starts the worker creates the application
+database first, because two processes switching a new file to WAL at once can fail. Python 3.12. SQLite only; Postgres is not claimed.
 
 ### Facts found in the second review
 
@@ -117,6 +118,7 @@ is the largest absolute amount among candidates and unexplained differences.
 | Invalid or cut-off output | One further attempt, then a person |
 | System 2 down, stopped by a limit, or over budget | A person, with the reason |
 | Langfuse down or not configured | No effect on cases |
+| Unexpected error in a workflow | The error is saved on the case, and a person gets it with cause `workflow_error`. If a decision was queued, it becomes `void` and a new review item opens |
 
 ## 4. State, decisions and money
 
@@ -131,7 +133,7 @@ States: `queued`, `investigating`, `in_review`, `decision_queued`, and the final
 
 - **Book.** The ledger belongs to a book and is unique on `(book_id, case_id)`. All runs and outside
   investigations use the current book. An operator can open a new one for a fresh demo; this is
-  audited. Evaluation has separate databases and no ledger.
+  audited. Evaluation has separate databases, a book for each run, and no ledger rows.
 - **One open case.** A case can be open once per book. A full run skips cases that are open or
   posted, and says so. An outside investigation of one is refused.
 - **Run.** The run row and settings snapshot are saved first. Workflow IDs are
@@ -271,7 +273,6 @@ skill, streaming, no push notifications. One data part, `{"case_id": "..."}`.
 | other final states | `COMPLETED`, with the outcome as data |
 | `cancelled` | `CANCELED` |
 | case unknown, open or already posted | `REJECTED` |
-| workflow error | `FAILED` |
 
 - A blocking send waits for a final or interrupted state, up to 120 seconds, then returns the task as
   it is; the README states that deviation. `return_immediately` returns at once.
@@ -473,6 +474,13 @@ gh run watch <run-id> --exit-status                  # AC-16
 
 AC-29 is checked by reading, and the console also by a browser check.
 
-## 14. AC status
+## 14. Amendments
+
+- **5.1**, from writing the T2 tests: workflow errors go to a person, so no case stays blocked and
+  the A2A state `FAILED` is not used; evaluation runs have their own books; the database is created
+  before the worker starts. `tests/t02_contracts/INTERFACE.md` fixes the names that section 2 and
+  section 4 leave open.
+
+## 15. AC status
 
 Not started.
