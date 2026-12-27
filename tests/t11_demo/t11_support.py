@@ -24,6 +24,7 @@ from recon.domain import Handoff
 from recon.facts import compute_facts
 from recon.generate import load_served
 from recon.models import Call, ModelAccess, choose_system2
+from recon.privacy import load_detector, reduce_case
 from recon.router import route
 from recon.system1 import assess
 from recon.system2 import investigate
@@ -318,7 +319,8 @@ def make_recordings(folder: Path) -> None:
         record=True,
         transport=FakeProviders(lambda _name, _value: None),
     )
-    cases = {case.id: case for case in load_served()}
+    detector = load_detector()
+    cases = {case.id: reduce_case(case, detector).case for case in load_served()}
     for case_id in DEMO_SET:
         if case_id == CLEAR:
             continue

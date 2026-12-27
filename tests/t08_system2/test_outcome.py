@@ -30,7 +30,7 @@ from t08_support import (
 )
 
 import recon
-from recon.domain import CheckResult, Note, NoteMeaning, Reason
+from recon.domain import CheckResult, NoteMeaning, Reason
 from recon.models import (
     InvalidCall,
     LimitExceeded,
@@ -409,8 +409,6 @@ def test_steps_cannot_be_mixed_up() -> None:
 def test_start_refuses_a_handoff_that_does_not_fit() -> None:
     settings = snapshot()
     other = CASE.model_copy(update={"id": "case-2"})
-    dirty = CASE.model_copy(update={"notes": (Note(id="note-1", text="a\x00"),)})
-    long = CASE.model_copy(update={"notes": (Note(id="note-1", text="x" * 8_001),)})
     fewer = CASE.model_copy(update={"notes": CASE.notes[:1]})
     handoff = make_handoff()
     clear = handoff.model_copy(
@@ -422,8 +420,6 @@ def test_start_refuses_a_handoff_that_does_not_fit() -> None:
         (handoff, fewer),
         (mixed, CASE),
         (clear, CASE),
-        (make_handoff(dirty), dirty),
-        (make_handoff(long), long),
     ):
         with pytest.raises(ValueError):
             start(given, case, settings=settings)

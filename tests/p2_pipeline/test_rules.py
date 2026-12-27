@@ -9,9 +9,10 @@ from p2_cases import make_case
 from p2_support import World
 
 from recon import store
-from recon.config import RunSnapshot, Settings
+from recon.config import Limits, RunSnapshot, Settings
 from recon.domain import Handoff, Note, Proposal, RecordExists
 from recon.facts import RefundCase, compute_facts
+from recon.guardrails import run_tool
 from recon.models import Call
 from recon.system2 import next_step, perform, start
 
@@ -154,3 +155,33 @@ def test_the_prompts_say_what_a_placeholder_is(prompt: Any) -> None:  # noqa: AN
         assert kind in text
     for word in ("no evidence", "place", "company"):
         assert word in text
+
+
+# A text that a tool cuts
+
+
+@pytest.mark.parametrize("kind", ["PERSON", "EMAIL", "PHONE", "CARD", "IBAN"])
+@pytest.mark.parametrize("missing", [1, 2, 3])
+def test_a_cut_never_makes_another_placeholder(kind: str, missing: int) -> None:
+    """`PERSON_1` would be somebody else than the `PERSON_123` that was cut."""
+    text = f"Agreed with {kind}_123"
+    case = make_case("one")
+    booking = case.booking.model_copy(update={"reference_text": f"{text} by phone"})
+    case = case.model_copy(update={"booking": booking})
+    limits = Limits(tool_result_chars=len(text) - missing)
+
+    found = run_tool(case, "get_record", '{"record_id": "booking-one"}', limits=limits)
+
+    assert (found.reference_text, found.cut) == ("Agreed with ", True)
+
+
+def test_a_cut_after_a_whole_placeholder_keeps_it() -> None:
+    text = "Agreed with PERSON_12"
+    case = make_case("one")
+    booking = case.booking.model_copy(update={"reference_text": f"{text} by phone"})
+    case = case.model_copy(update={"booking": booking})
+    limits = Limits(tool_result_chars=len(text))
+
+    found = run_tool(case, "get_record", '{"record_id": "booking-one"}', limits=limits)
+
+    assert (found.reference_text, found.cut) == (text, True)

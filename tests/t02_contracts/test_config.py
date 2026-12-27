@@ -171,6 +171,7 @@ def test_snapshot_holds_what_a_run_needs() -> None:
         "system2",
         "prompt_version",
         "mode",
+        "reduce_personal_data",
     }
     assert snapshot.thresholds == settings.thresholds
     assert snapshot.limits == settings.limits
@@ -178,6 +179,7 @@ def test_snapshot_holds_what_a_run_needs() -> None:
     assert snapshot.system2 == settings.system2
     assert snapshot.prompt_version == settings.prompt_version
     assert snapshot.mode == settings.model_mode
+    assert snapshot.reduce_personal_data is True
 
 
 def test_snapshot_survives_json(monkeypatch: pytest.MonkeyPatch) -> None:

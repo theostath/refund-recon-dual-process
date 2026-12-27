@@ -98,6 +98,8 @@ def main() -> None:
     try:
         run_worker(
             Settings(**plan.settings),
+            # The real one is tested in P2. Here it would replace the markers that these tests seek.
+            detector=lambda _text: [],
             cases=[make_case(name) for name in plan.cases],
             transport=FakeProviders(folder),
             recordings=Path(plan.recordings) if plan.recordings else None,

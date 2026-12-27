@@ -17,6 +17,7 @@ from recon import store
 from recon.facts import compute_facts
 from recon.generate import load_served
 from recon.models import Call, ModelAccess
+from recon.privacy import load_detector, reduce_case
 from recon.service import Service
 from recon.system1 import assess
 from recon.worker import running_worker
@@ -84,6 +85,7 @@ def record_first_call(world: World, folder: Path, case_id: str) -> None:
     from t10_cases import SCRIPTS, Script
 
     case = next(case for case in load_served() if case.id == case_id)
+    case = reduce_case(case, load_detector()).case  # as the worker asks about it
     name = case.booking.id.removeprefix("booking-")
     SCRIPTS[name] = Script(choice="insufficient_evidence")
     snapshot = world.settings.snapshot()
