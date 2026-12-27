@@ -16,7 +16,10 @@ _MONTHS_TEXT = """
     january february march april may june july august september october november december
 """
 _SHORT_MONTHS_TEXT = "jan feb mar apr jun jul aug sep sept oct nov dec"
-_CURRENCIES_TEXT = "eur usd gbp chf"
+_CURRENCIES_TEXT = (
+    "eur usd gbp chf pln sek dkk nok isk czk huf ron bgn try jpy cny hkd sgd krw inr thb idr myr "
+    "php aud nzd cad mxn brl ars clp cop zar ils aed sar qar kwd egp mad ngn kes uah rub gel rsd"
+)
 MONTHS = frozenset(_MONTHS_TEXT.split())
 # Part of a date or an amount, if a number is beside them.
 UNITS = frozenset(f"{_SHORT_MONTHS_TEXT} {_CURRENCIES_TEXT}".split())

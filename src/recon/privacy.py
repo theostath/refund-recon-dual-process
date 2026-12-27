@@ -222,6 +222,10 @@ _FIXED_LIST_TEXT = """
     first second third one two three zero hers his mr mrs ms miss dr sir madam person email phone
     iban placeholder notice advice audit finance compliance evaluation timeline voicemail i ai
     monday tuesday wednesday thursday friday saturday sunday
+    penalty penalties departure arrival cancellation cancelled canceled approved declined rejected
+    pending confirmed closed open paid due less non ref rfnd tkt pnr pax ord yq yr tax taxes waiver
+    waived code duplicate payout voucher credit debit balance total amount invoice merchant fraud
+    dispute disputed policy rules rule partial full original urgent attention account
 """
 _PARTICLES_TEXT = "de la del della di da van von der den bin al el dos le"
 _PARTICLES = frozenset(_PARTICLES_TEXT.split())
@@ -232,7 +236,8 @@ _NUMBER_AFTER = re.compile(r"\.?[ -]{0,2}\d")
 
 # A run of letters with inner apostrophes. The ending 's is left out.
 _WORD = re.compile(r"[^\W\d_]+(?:['\u2019](?![sS](?![^\W\d_]))[^\W\d_]+)*")
-_FORM_BEFORE = re.compile(r"\bforms?\s+$", re.IGNORECASE)
+# "form K", "form no. K" and "forms R and K", but not "the form, K. Petrakis"
+_FORM_BEFORE = re.compile(r"\bforms?(?:\s|[:#-]|\bno\b\.?|\b[A-Z](?:,|\s+and\b))+$", re.IGNORECASE)
 _BETWEEN_NAMES = re.compile(r"[ \t]+|[-\u2010]")
 _AFTER_INITIAL = re.compile(r"\.?[ \t]*|\.?[-\u2010]")
 
@@ -410,7 +415,7 @@ def _is_known(word: _Word, known: set[str], persons: set[str]) -> bool:
 def _begins_a_name(text: str, word: _Word) -> bool:
     """Whether a word directly before a name belongs to it: an initial, or a month as a name."""
     if word.initial:
-        before = text[max(word.start - 10, 0) : word.start]
+        before = text[max(word.start - 20, 0) : word.start]
         return word.capital and word.key not in _NEVER_FOUND and not _FORM_BEFORE.search(before)
     return word.person and word.key in MONTHS and not word.touches_digit
 
