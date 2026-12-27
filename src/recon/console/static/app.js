@@ -1,6 +1,7 @@
 // The page: who is signed in, which page is open, what the API said last, and every action.
 
 import { api, paths } from "./api.js";
+import { startChoice } from "./choice.js";
 import { h, icon, show } from "./dom.js";
 import { action, count, ROLES, stateOf } from "./words.js";
 import { button } from "./parts.js";
@@ -270,8 +271,8 @@ const CHANGES = {
     return signedOut();
   },
   "start-run": async () => {
-    const { which, cases, model, effort } = state.ui.start;
-    const answer = await change(paths.runs, { case_ids: which === "all" ? null : cases, model, effort }, ({ queued, skipped }) => {
+    const { request } = startChoice(state.options, state.ui.start);
+    const answer = await change(paths.runs, request, ({ queued, skipped }) => {
       const left = Object.entries(skipped);
       const shown = left.slice(0, 3).map(([id, code]) => `${id} (${stateOf(code).name.toLowerCase()})`).join(", ");
       const rest = left.length > 3 ? ` and ${left.length - 3} more` : "";

@@ -1,6 +1,6 @@
 """The console: one web app for the page, its API and the outside interfaces."""
 
-from collections.abc import AsyncIterator, Sequence
+from collections.abc import AsyncIterator, Collection, Sequence
 from contextlib import AbstractAsyncContextManager, AsyncExitStack, asynccontextmanager
 from dataclasses import dataclass
 from typing import Protocol, cast
@@ -14,7 +14,7 @@ from recon.console.errors import add_handlers
 from recon.console.middleware import Gate
 from recon.console.reads import Steps
 from recon.console.routes import Console, router
-from recon.facts import RefundCase
+from recon.facts import RefundCase, compute_facts
 from recon.generate import load_served
 from recon.interfaces import load_interfaces
 from recon.service import Service
@@ -47,8 +47,12 @@ def create_app(
     cases: Sequence[RefundCase] | None = None,
     interfaces: Sequence[Mountable] | None = None,
     port: int = 8000,
+    saved_cases: Collection[str] | None = None,
 ) -> FastAPI:
-    """Build the console; it opens no socket and starts no worker."""
+    """Build the console; it opens no socket and starts no worker.
+
+    `saved_cases` are those that replay has saved answers for, or `None` if nobody knows.
+    """
     known = load_served() if cases is None else cases
     service = Service(settings, cases=known)
     engine = store.make_engine(settings.app_db_path)
@@ -59,6 +63,8 @@ def create_app(
         supervisor=Supervisor(settings) if supervisor is None else supervisor,
         cases={case.id: case for case in known},
         steps=Steps(settings),
+        clear_cases=[case.id for case in known if compute_facts(case).clear_match],
+        saved_cases=saved_cases,
     )
     shared = Shared(
         settings, service, engine, frozenset({f"127.0.0.1:{port}", f"localhost:{port}"})

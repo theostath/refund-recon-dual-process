@@ -1,5 +1,6 @@
 // Starting a run, the worker and the ledger book, and the diary of what people did.
 
+import { startChoice } from "./choice.js";
 import { h, icon } from "./dom.js";
 import { actor, capital, clockTime, count, diary, dollars, exactly, modelName, MOMENTS, money, SYSTEMS, words } from "./words.js";
 import { button, empty, loading, mark, moment, pairs, section, table } from "./parts.js";
@@ -11,9 +12,12 @@ export function startPage({ options, ui, summary, can, busy }) {
   if (!can("start_run")) return { head: title, view: empty("Only an operator can start a run.") };
   if (!options) return { head: title, view: loading(4) };
   const form = ui.start;
-  const model = options.models.find((one) => one.id === form.model) ?? options.models.find((one) => one.default);
-  const effort = model.efforts.includes(form.effort) ? form.effort : options.default_effort;
-  const chosen = form.which === "all" ? options.case_ids.length : form.which === "some" ? form.cases.length : 0;
+  const { limited, offered, chosen, clear, request } = startChoice(options, form);
+  const model = options.models.find((one) => one.id === request.model);
+  const effort = request.effort;
+  const free = new Set(options.clear_case_ids);
+  const left = options.case_ids.length - offered.length;
+  const asking = chosen - clear;
   const find = form.find.trim().toLowerCase();
   const replay = options.mode === "replay";
   const missing = form.which === null ? "Choose the cases first." : chosen === 0 ? "Tick at least one case." : null;
@@ -24,28 +28,32 @@ export function startPage({ options, ui, summary, can, busy }) {
       h("p.lead", { "data-key": "lead" }, "The models look at each case. No money moves unless a person approves it."),
       h("form.form", { id: "start-form", "data-form": "start", "data-key": "form" },
         h("fieldset", null, h("legend", null, "Which cases?"),
-          h("label.option", null, h("input", { type: "radio", name: "which", value: "all", checked: form.which === "all", "data-change": "start" }), h("span", null, `All ${options.case_ids.length} cases`)),
+          h("label.option", null, h("input", { type: "radio", name: "which", value: "all", checked: form.which === "all", "data-change": "start" }), h("span", null, limited ? `All ${offered.length} cases that can be replayed` : `All ${offered.length} cases`)),
           h("label.option", null, h("input", { type: "radio", name: "which", value: "some", checked: form.which === "some", "data-change": "start" }), h("span", null, "Only some")),
           form.which === "some" ? h("div.pick", { "data-key": "pick" },
-            h("label", { for: "find" }, `Find by ID (${count(form.cases.length, "case")} ticked)`),
+            h("label", { for: "find" }, `Find by ID (${count(chosen, "case")} ticked)`),
             h("input", { id: "find", type: "search", name: "find", value: form.find, "data-change": "start", autocomplete: "off", spellcheck: "false" }),
-            h("div.ticks", null, options.case_ids.map((id) =>
+            h("div.ticks", null, [...offered].sort((a, b) => free.has(a) - free.has(b)).map((id) =>
               h("label.tick", { "data-key": id, hidden: find !== "" && !id.toLowerCase().includes(find) },
-                h("input", { type: "checkbox", name: `case ${id}`, value: id, checked: form.cases.includes(id), "data-change": "start" }), id)))) : null),
+                h("input", { type: "checkbox", name: `case ${id}`, value: id, checked: form.cases.includes(id), "data-change": "start" }), h("span", null, id, h("span.under", null, free.has(id) ? "records agree" : "needs a model")))))) : null,
+          left ? h("p.under", { "data-key": "left" }, `${count(left, "case")} left out: they need a model, and replay mode has no saved answers for them.`) : null),
         h("div.fields", null,
           h("div.field", null, h("label", { for: "model" }, "System 2 model"),
             h("select", { id: "model", name: "model", "data-change": "start" }, options.models.map((one) =>
-              h("option", { value: one.id, selected: one === model, "data-key": one.id }, `${modelName(one.id)}${one.default ? " (default)" : ""}`))),
+              h("option", { value: one.id, selected: one === model, disabled: limited && one !== model, "data-key": one.id }, `${modelName(one.id)}${one.default ? " (default)" : limited ? " (no saved answers)" : ""}`))),
             h("p.under", null, `${perMillion(model.input_nusd_per_token)} for a million tokens read, ${perMillion(model.output_nusd_per_token)} for a million written.`)),
           h("div.field", null, h("label", { for: "effort" }, "Effort"),
             h("select", { id: "effort", name: "effort", "data-key": model.id, "data-change": "start" }, model.efforts.map((one) =>
-              h("option", { value: one, selected: one === effort, "data-key": one }, capital(one)))),
+              h("option", { value: one, selected: one === effort, disabled: limited && one !== effort, "data-key": one }, `${capital(one)}${limited && one !== effort ? " (no saved answers)" : ""}`))),
             h("p.under", null, "How long the model thinks before it answers.")))),
     ],
     view: h("div", { "data-key": "go" },
       h("p", null, replay
-        ? "Mode: replay. Saved answers are used and nothing is paid. A case or a model without saved answers ends with a person, as something that went wrong."
-        : `Mode: live. Real models are asked and paid. System 2 may cost up to ${dollars(model.case_limit_nusd)} for one case${chosen ? `, so up to ${dollars(model.case_limit_nusd * chosen)} for ${count(chosen, "case")}` : ""}, and never more than what is left of the budget.`),
+        ? `Mode: replay. Saved answers are used and nothing is paid.${limited ? " To try another model or the other cases, start the console in live mode." : " A case or a model without saved answers ends with a person, as something that went wrong."}`
+        : `Mode: live. Real models are asked and paid. System 2 may cost up to ${dollars(model.case_limit_nusd)} for one case${asking ? `, so up to ${dollars(model.case_limit_nusd * asking)} for ${count(asking, "case")}` : ""}, and never more than what is left of the budget.`),
+      clear ? h("p.notice", { "data-key": "clear" }, icon("same"), h("span", null, clear === chosen
+        ? `The records agree in ${chosen === 1 ? "this case" : `all ${chosen} cases`}, so no model will be asked, whichever you choose.`
+        : `In ${clear} of the ${chosen} cases the records agree, so no model is asked about ${clear === 1 ? "it" : "them"}.`)) : null,
       summary?.worker.process_id === null ? h("p.notice.wait", { "data-key": "idle" }, icon("care"), h("span", null, "No worker is running. The cases will wait in line until one is started.")) : null,
       h("div.buttons", null,
         h("button.button.primary", { type: "submit", form: "start-form", "data-action": "start-run", disabled: busy || missing !== null }, chosen ? `Start with ${count(chosen, "case")}` : "Start"),

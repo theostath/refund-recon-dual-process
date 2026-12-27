@@ -90,6 +90,8 @@ export function resultsPage({ data, summary, ui, can, route }) {
         h("span", null, `No worker is running, so ${count(working, "case")} cannot go on. `,
           can("restart_worker") ? h("a", { href: "#/controls" }, "Start a worker") : "An operator can start one.")) : null,
       answers(run, summary),
+      run.cases > 0 && run.states.closed_match === run.cases ? h("p.notice", { "data-key": "unasked" }, icon("same"),
+        h("span", null, `The records agree in ${run.cases === 1 ? "this case" : `all ${run.cases} cases`}, so no model was needed: neither Jev nor ${modelName(run.model)} was asked.`)) : null,
     ],
     view: [
       others?.length ? section("others", "Waiting from other runs", { wide: true }, cases("Cases of other runs that wait", others, true)) : null,

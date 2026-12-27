@@ -1,5 +1,6 @@
 // One case: what happened, why, and what a person can do about it.
 
+import { aboutCase } from "./about.js";
 import { bar, h, icon } from "./dom.js";
 import {
   action, actor, CALL_STATES, callName, CANCELABLE, capital, cause, CHECKS, count, DIFFERENCES, dollars, duration, exactly, finding,
@@ -64,6 +65,25 @@ const candidateOf = (facts, id) => facts?.candidates.find((one) => one.id === id
 
 // Sections
 
+/** What the case is about, before anything is judged: the facts, the notes and the possible answers. */
+function aboutSection(detail, names) {
+  const { refund_case: refundCase, facts, case: row } = detail;
+  if (!refundCase) return null;
+  const { notes } = refundCase;
+  const [id, label] = row.final ? [row.final.id, "How it ended"] : row.proposed ? [row.proposed.id, "Proposed"] : [null, null];
+  const open = !facts?.clear_match && facts?.candidates.length;
+  const possible = open ? [...facts.candidates].sort((a, b) => (b.id === id) - (a.id === id)) : [];
+  return h("section.about", { "data-key": "about", "aria-labelledby": "t-about" },
+    h("div.about-part", null, h("h2", { id: "t-about" }, "What this case is about"),
+      h("ul.about-facts", null, aboutCase(refundCase).facts.map((fact, i) => h("li", { "data-key": i }, fact)))),
+    h("div.about-part", null, h("h2", null, notes.length === 1 ? "What the note says" : "What the notes say"),
+      notes.length ? h("ul.plain", null, notes.map((note) => h("li", { "data-key": note.id }, quote(note.text)))) : h("p.quiet", null, "There are no notes.")),
+    possible.length ? h("div.about-part.about-question", null, h("h2", null, "The question: what went wrong, and does money have to move?"),
+      h("ul.about-options", null, possible.map((one) => h(`li${one.id === id ? ".picked" : ""}`, { "data-key": one.id },
+        h("span", null, h("strong", null, capital(finding(one))), h("span.under", null, `Then: ${describe(one, names)}`)),
+        one.id === id ? h("span.tag", null, label) : null)))) : null);
+}
+
 function decisionBox(detail, names, can, busy) {
   const { case: row, may_decide: may, facts } = detail;
   if (row.state !== "in_review" || row.review_item_id === null) return null;
@@ -96,7 +116,7 @@ function decisionBox(detail, names, can, busy) {
 function recordsSection(detail, names) {
   const { refund_case: refundCase, facts } = detail;
   if (!refundCase) {
-    return section("records", "Records and notes", {}, h("p.quiet", null, "This console does not have the records of this case."));
+    return section("records", "The records", {}, h("p.quiet", null, "This console does not have the records of this case."));
   }
   const rows = recordList(refundCase).map((record) => ({
     "data-key": record.id,
@@ -108,11 +128,8 @@ function recordsSection(detail, names) {
     ],
   }));
   const differences = Object.entries(facts?.differences ?? {}).filter(([, cents]) => cents !== 0);
-  return section("records", "Records and notes", { note: `As they stood on ${recordDay(refundCase.as_of)}.` },
+  return section("records", "The records", { note: `As they stood on ${recordDay(refundCase.as_of)}.` },
     table("Records", [["Record", "name"], ["Amount", "sum"], ["When"], ["Text on the record"]], rows),
-    h("h3", null, refundCase.notes.length === 1 ? "Note" : "Notes"),
-    refundCase.notes.length ? h("ul.plain", null, refundCase.notes.map((note) => h("li", { "data-key": note.id }, quote(note.text), h("code.under", null, note.id))))
-      : h("p.quiet", null, "There are no notes."),
     facts ? [h("h3", null, "What does not add up"),
       differences.length ? pairs(...differences.map(([name, cents]) =>
         [words(DIFFERENCES, name), name === "charged_back" ? money(cents) : `${money(Math.abs(cents))} ${cents > 0 ? "more" : "less"}`]))
@@ -284,10 +301,12 @@ export function casePage({ data, summary, ui, can, busy }) {
     truth: true, model: run.model,
     head: [
       back(run.run_id),
-      h("div.case-title", { "data-key": "title" }, h("h1", null, row.case_id), stateMark(row.state),
+      h("div.case-title", { "data-key": "title" }, h("h1", null, data.refund_case ? aboutCase(data.refund_case).headline : row.case_id), stateMark(row.state),
         can("cancel_case") && CANCELABLE.has(row.state) ? button("Cancel this case", { "data-action": "cancel-case", "data-run": row.run_id, "data-case": row.case_id, disabled: busy }, "small") : null),
+      data.refund_case ? h("p.case-id", { "data-key": "id" }, h("code", null, row.case_id)) : null,
       row.state === "in_review" ? null : h("p.lead.story", { "data-key": "story" }, story(row)), // the box below says it
       row.error ? h("p.notice.bad", { "data-key": "error" }, icon("care"), h("span", null, `Problem: ${row.error}`)) : null,
+      aboutSection(data, names),
       decisionBox(data, names, can, busy),
       h("dl.answers.case-answers", { "data-key": "answers" },
         [["Was money moved?", moved(row), row.posted_cents === null ? null : "one entry in the ledger"],

@@ -182,6 +182,20 @@ input:is([type="radio"], [type="checkbox"]) { accent-color: var(--accent); width
 .answer-main strong { font-weight: inherit; }
 .answer-main .unknown { font-size: 0.8125rem; }
 .case-answers { grid-template-columns: repeat(4, 1fr); }
+
+/* What a case is about, above everything that judges it */
+
+.case-id { margin-top: -0.25rem; color: var(--soft); }
+.about { display: grid; grid-template-columns: 1fr 1fr; background: var(--sheet); border: 1px solid var(--line); border-radius: var(--round); }
+.about-part { padding: 1rem 1.125rem 1.125rem; min-width: 0; }
+.about-part + .about-part { border-left: 1px solid var(--line); }
+.about-part h2 { margin-bottom: 0.625rem; }
+.about-facts { padding-left: 1.125rem; display: grid; gap: 0.375rem; max-width: 65ch; }
+.about-part.about-question { grid-column: 1 / -1; border-left: 0; border-top: 1px solid var(--line); }
+.about-options { list-style: none; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(19rem, 100%), 1fr)); gap: 0.5rem; }
+.about-options li { display: flex; gap: 0.75rem; justify-content: space-between; align-items: flex-start; padding: 0.5rem 0.75rem; border: 1px solid var(--line); border-radius: var(--round); }
+.about-options .picked { border-color: var(--accent); background: var(--band); }
+.about-options .tag { flex: none; }
 .case-answers .answer-main { font-size: 1.125rem; }
 .tally { list-style: none; display: flex; flex-wrap: wrap; gap: 0.25rem 1rem; font-size: 0.875rem; }
 .table .tally { display: grid; }
@@ -353,6 +367,8 @@ summary { cursor: pointer; font-weight: 600; color: var(--accent); width: fit-co
   .section { scroll-margin-top: 0.5rem; }
   .main { padding-inline: 1rem; }
   .answers, .case-answers { grid-template-columns: 1fr 1fr; }
+  .about { grid-template-columns: minmax(0, 1fr); }
+  .about-part + .about-part { border-left: 0; border-top: 1px solid var(--line); }
   .answer { border-left: 0; }
   .answer:nth-child(even) { border-left: 1px solid var(--line); }
   .answer:nth-child(n + 3) { border-top: 1px solid var(--line); }

@@ -108,7 +108,7 @@ def _run(args: argparse.Namespace, settings: Settings) -> int:
     with closing(listener):
         # Slow to import, and only needed here.
         from recon.console.app import create_app
-        from recon.demo import RECORDINGS
+        from recon.demo import RECORDINGS, saved_cases
         from recon.supervisor import Supervisor, WorkerFailed
 
         handler = logging.StreamHandler()
@@ -121,7 +121,8 @@ def _run(args: argparse.Namespace, settings: Settings) -> int:
             replay_delay_seconds=args.replay_delay,
         )
         port = listener.getsockname()[1]
-        app = create_app(settings, supervisor=supervisor, port=port)
+        saved = None if args.recordings else saved_cases()
+        app = create_app(settings, supervisor=supervisor, port=port, saved_cases=saved)
 
         def worker() -> str:
             """Start a worker if that is wanted, and describe the one that runs."""

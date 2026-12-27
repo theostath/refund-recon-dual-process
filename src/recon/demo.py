@@ -319,6 +319,11 @@ def _other_cases() -> tuple[str, ...]:
     )
 
 
+def saved_cases() -> frozenset[str]:
+    """The cases that need a model and have saved answers in `RECORDINGS`."""
+    return frozenset({_STORY, *_other_cases()} - {_CLEAR})
+
+
 class _Demo:
     """One demo in one folder, with at most one worker at a time."""
 

@@ -1,6 +1,6 @@
 """The console's own routes: the page, its files and the API of `tests/t12_console/INTERFACE.md`."""
 
-from collections.abc import Mapping
+from collections.abc import Collection, Mapping, Sequence
 from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import Annotated, Any, Literal, get_args
@@ -47,6 +47,8 @@ class Console:
     supervisor: Supervisor
     cases: Mapping[str, RefundCase]
     steps: reads.Steps
+    clear_cases: Sequence[str]  # their records agree, so no model is asked
+    saved_cases: Collection[str] | None  # replay has answers for them; `None` if unknown
     telemetry: Telemetry | None = None
 
 
@@ -176,6 +178,9 @@ def get_options(here: Here, who: Who) -> Answer:
     with store.read_session(here.engine) as session:
         require(session, actor=who.actor, action="view")
     system2 = here.settings.system2
+    saved = None
+    if here.settings.model_mode == "replay" and here.saved_cases is not None:
+        saved = [name for name in here.cases if name in here.saved_cases]
     points = [{"name": name, "systems": ["system1", "system2"]} for name in MODEL_CRASH_POINTS]
     return Answer(
         {
@@ -195,6 +200,8 @@ def get_options(here: Here, who: Who) -> Answer:
             "default_effort": system2.effort,
             "crash_points": [*points, {"name": LEDGER_CRASH_POINT, "systems": []}],
             "case_ids": list(here.cases),
+            "clear_case_ids": list(here.clear_cases),
+            "saved_case_ids": saved,
         }
     )
 
