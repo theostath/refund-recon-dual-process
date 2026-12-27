@@ -261,6 +261,10 @@ The originator took every recommendation.
   report itself, not only on stderr. Accepted as they are: the room for parallel calls comes from
   reserves already seen, so raising `SYSTEM2__MAX_TOKENS` between runs can cost calls twice (never more
   than `--max-usd`); and a new, committed freeze after a change of the truth is a new evaluation.
+- A-7: cities, airlines and other proper nouns that are not on the list are replaced as people are
+  ("flight to Athens" gives `PERSON_1`). Kept, since the model often takes a name for a place, and a case
+  does not turn on them. The prompts (D-10) say that a placeholder can also be a place or a company.
+- Known limit: a month as a last name ("Theresa May") stays.
 - Known limit: a ticket number that begins with 00 can be taken for a phone, and is then replaced.
 
 ## AC status
