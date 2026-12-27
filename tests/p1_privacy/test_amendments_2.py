@@ -423,16 +423,16 @@ def test_other_numbers_stay_after_the_new_words(text: str) -> None:
 
 
 def test_words_of_a_text_in_capitals_take_no_evidence_out_of_another() -> None:
-    detector = Script(proper="REFUND LESS PENALTY AGREED WAIVED DUPLICATE")
-    text = "The penalty was waived, no duplicate, less was agreed."
-    assert reduced_texts(detector, "LESS PENALTY WAIVED, DUPLICATE AGREED", text)[0][1] == text
+    detector = Script(proper="REFUND SEAT REMOVAL AGREED WAIVED DUPLICATE")
+    text = "The removal was waived, no duplicate, less was agreed."
+    assert reduced_texts(detector, "SEAT REMOVAL WAIVED, DUPLICATE AGREED", text)[0][1] == text
 
 
 def test_a_person_in_capitals_is_still_found_in_lower_case() -> None:
-    detector = Script("PRIYA", proper="PRIYA LESS PENALTY", function="told")
-    texts, names = reduced_texts(detector, "LESS PENALTY, PRIYA", "told priya the penalty stays")
-    assert texts == ["PERSON_1, PERSON_2", "told PERSON_2 the penalty stays"]
-    assert names == {"PERSON_1": "LESS PENALTY", "PERSON_2": "PRIYA"}
+    detector = Script("PRIYA", proper="PRIYA SEAT REMOVAL", function="told")
+    texts, names = reduced_texts(detector, "SEAT REMOVAL, PRIYA", "told priya the removal stays")
+    assert texts == ["PERSON_1, PERSON_2", "told PERSON_2 the removal stays"]
+    assert names == {"PERSON_1": "SEAT REMOVAL", "PERSON_2": "PRIYA"}
 
 
 def test_told_priya_still_works_when_one_text_marks_her_as_a_person() -> None:
@@ -450,8 +450,8 @@ def test_a_proper_noun_still_spreads_to_words_with_a_capital() -> None:
     assert texts == ["PERSON_1 paid.", "Missed: PERSON_1, PERSON_1, marek"]
 
 
-def test_the_penalty_stays_with_the_real_detector(real_detector: Detector) -> None:
-    notes = ("REFUND LESS PENALTY AS AGREED", "the penalty was agreed, less the refund")
+def test_the_removal_stays_with_the_real_detector(real_detector: Detector) -> None:
+    notes = ("REFUND SEAT REMOVAL AS AGREED", "the removal was agreed, less the refund")
     result = reduce_case(make_case(*notes), real_detector)
     assert result.case.notes[1].text == notes[1]
 
@@ -611,3 +611,56 @@ def test_a_placeholder_never_touches_a_letter_or_a_digit(text: str, expected: st
     texts, names = reduced_texts(Script("PETRAKIS PETRAKIS20260314"), text)
     assert texts == [expected]
     assert not any(value in restore(expected, names) for value in ("PERSON_", "CARD_", "EMAIL_"))
+
+
+# A-17
+
+_TRADE = """
+    penalty penalties departure arrival cancellation cancelled canceled approved declined rejected
+    pending confirmed closed open paid due less non ref rfnd tkt pnr pax ord yq yr tax taxes waiver
+    waived code duplicate payout voucher credit debit balance total amount invoice merchant fraud
+    dispute disputed policy rules rule partial full original urgent attention account bank
+"""
+TRADE_WORDS = _TRADE.split()
+
+
+@pytest.mark.parametrize("word", TRADE_WORDS)
+def test_a_word_of_the_trade_is_never_a_name(word: str) -> None:
+    forms = [word, word.capitalize(), word.upper()]
+    text = " / ".join(f"see {form} here" for form in forms)
+    marks = " ".join(forms)
+    assert reduced_texts(Script(marks, proper=marks), text) == ([text], {})
+
+
+@pytest.mark.parametrize("code", ["PLN", "SEK", "DKK", "NOK", "CZK", "HUF", "TRY", "JPY", "AED"])
+def test_other_currencies_beside_an_amount_stay(code: str) -> None:
+    text = f"{code} 640.00 is due, 12.50 {code} is paid"
+    assert reduced_texts(Script(code, proper=code), text) == ([text], {})
+
+
+@pytest.mark.parametrize(
+    "before",
+    [
+        "form",
+        "form:",
+        "Form no.",
+        "form no",
+        "FORM -",
+        "form-",
+        "forms R and",
+        "forms R,",
+        "Form #",
+    ],
+)
+def test_a_form_letter_before_a_name_stays(before: str) -> None:
+    joint = "" if before.endswith("-") and not before.endswith(" -") else " "
+    text = f"See {before}{joint}K Juno Pell."
+    expected = f"See {before}{joint}K PERSON_1."
+    marks = "Juno Pell K"
+    assert reduced_texts(Script(marks, proper="R"), text) == ([expected], {"PERSON_1": "Juno Pell"})
+
+
+def test_a_name_before_a_word_of_the_trade_is_still_replaced() -> None:
+    text = "REFUND FOR MARIA GEORGIOU APPROVED EUR 145.00"
+    detector = Script("MARIA GEORGIOU", proper="APPROVED REFUND")
+    assert reduced_text(detector, text) == "REFUND FOR PERSON_1 APPROVED EUR 145.00"

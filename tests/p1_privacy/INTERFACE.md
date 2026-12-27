@@ -175,3 +175,9 @@ The tests print the figures. The hand-written set of AC-P1 is not here: it is wr
 A month as a last name ("Theresa May") stays, because A-1 covers only a month before a name word. So does
 any other word of the fixed list in a full name ("Will Bank" becomes "PERSON_1 Bank"). An airline ticket
 with its check digit has 14 digits; if it begins with 390 or 38, it can pass as a card of Diners.
+
+## Words of the trade (A-17)
+
+The fixed list also has the words in `TRADE_WORDS` of `test_amendments_2.py`. Other currency codes are
+treated like `EUR`. The letter after "form", also with a colon, "no.", "#", a hyphen or another form letter
+between, is no initial.
