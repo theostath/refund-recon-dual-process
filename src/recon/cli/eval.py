@@ -152,12 +152,19 @@ def _run(args: argparse.Namespace, settings: Settings) -> int:
         found = offer(request, settings)
         _tell_offer(request, found)
         print(f"The budget leaves {dollars(found.allowance_nusd)} for this split.")
-        print("Nothing was asked. Real calls cost money; for them, add --live --max-usd DOLLARS.")
+        least = f"{found.least_max_usd} or more" if found.room_nusd is not None else "DOLLARS"
+        print(f"Nothing was asked. Real calls cost money; for them, add --live --max-usd {least}.")
         return 0
 
     approved = approve(request, settings)
     _tell_offer(request, approved)
     print(f"This command spends at most {dollars(approved.allowance_nusd)}.", flush=True)
+    if approved.room_nusd is None and {"system2", "both"} & approved.left.counts.keys():
+        print(
+            "Nobody knows yet what a call of this model reserves. With a small --max-usd, "
+            "case-runs can hit it and their calls then cost money twice.",
+            flush=True,
+        )
     try:
         code = _tell_end(request, run_live(request, settings, say=partial(print, flush=True)))
     except Exception as error:
@@ -178,7 +185,8 @@ def _tell_end(request: "Request", ended: "Ended") -> int:
         parts.append(f"{len(left.baseline)} without the baseline's answer")
     _say(
         f"{'stopped' if ended.interrupted else 'not complete'}: {', '.join(parts)}; "
-        "the same command goes on, and what has ended is not paid for again"
+        "the same command goes on, and finished case-runs are not paid for again, but the calls of "
+        "a case-run that hit the budget are"
     )
     return 1
 
@@ -240,6 +248,25 @@ def _freeze(args: argparse.Namespace, settings: Settings) -> int:
     return 0
 
 
+def _compare_data(args: argparse.Namespace, manifest_hash: str) -> bool:
+    """Whether the data could be compared with that of the evaluation; refuse if it differs."""
+    from recon import evaluate
+    from recon.evaluation_base import (
+        EvaluationError,
+        data_hashes,
+        differences_text,
+        read_manifest,
+    )
+
+    saved = read_manifest(args.manifest)
+    if saved is None or evaluate.manifest_hash(saved) != manifest_hash:
+        return False
+    now = {"data": data_hashes(args.data)}
+    if found := evaluate.manifest_differences({"data": saved["data"]}, now):
+        raise EvaluationError(f"the data is not what was measured: {differences_text(found)}")
+    return True
+
+
 def _report(args: argparse.Namespace, settings: Settings) -> int:
     """Show the newest evaluation of the split, or write it to a file."""
     from recon import evaluate
@@ -254,9 +281,12 @@ def _report(args: argparse.Namespace, settings: Settings) -> int:
         newest = None if session is None else newest_evaluation(session, args.split)
         if session is None or newest is None:
             raise EvaluationError(f"there is no evaluation of the {args.split} split yet")
+        compared = args.split != "test" or _compare_data(args, newest)
         found = evaluate.build_report(
             session, split=args.split, manifest_hash=newest, data_dir=args.data
         )
+    if not compared:
+        _say("no manifest of this evaluation is there, so the data could not be compared with it")
     text = json.dumps(found, indent=2) + "\n" if args.json else evaluate.to_markdown(found)
     if args.out is None:
         print(text, end="")

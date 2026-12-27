@@ -301,21 +301,40 @@ class _Results:
         found = (self.costs.get((run.run_id, run.case_id), Spent()) for run, _ in runs)
         return sum(found, Spent())
 
-    def total(self, arm: Arm, repeat: int | None = None) -> ArmTotal:
-        """What the rule needs of an arm, over all repeats or for one."""
+    def total(self, arm: Arm, repeat: int | None, *, known: bool) -> ArmTotal:
+        """What the rule needs of an arm, over all repeats or for one.
+
+        Interrupted calls cost their reserve in it, or nothing if only `known` costs count.
+        """
         labels = list(self.by_case(arm).values()) if repeat is None else self.of_repeat(arm, repeat)
         runs = self.valid(arm, repeat)
+        cost = self.cost(runs)
         return ArmTotal(
             correct=labels.count("correct"),
             wrong=labels.count("wrong"),
-            cost_nusd=self.cost(runs).nusd,
+            cost_nusd=cost.known_nusd if known else cost.nusd,
             case_runs=len(runs),
         )
 
-    def verdict(self, repeat: int | None = None) -> dict[str, bool]:
-        """The rule applied to all repeats together, or to one."""
-        totals = {arm: self.total(arm, repeat) for arm in ARMS}
-        return asdict(decide(**totals))
+    def verdict(self, repeat: int | None = None) -> dict[str, bool | None]:
+        """The rule applied to all repeats together, or to one.
+
+        An interrupted call cost anything up to its reserve. If the rule differs between the worst
+        and the best case for the full flow, its cost condition is unknown, which is `None`.
+        """
+        system1 = self.total("system1", repeat, known=False)
+        worst, best = (
+            decide(
+                system1=system1,
+                system2=self.total("system2", repeat, known=not known),
+                both=self.total("both", repeat, known=known),
+            )
+            for known in (False, True)
+        )
+        found: dict[str, bool | None] = asdict(worst)
+        if worst.cheap_enough != best.cheap_enough:
+            found |= {"cheap_enough": None, "worth_it": None if best.worth_it else False}
+        return found
 
 
 def _limits_met(
@@ -376,6 +395,7 @@ def _arm_report(results: _Results, arm: Arm) -> dict[str, Any]:
         "by_difficulty": split_by("difficulty", _DIFFICULTIES),
         "case_runs": len(valid),
         "cost_nusd": cost.nusd,
+        "known_cost_nusd": cost.known_nusd,
         "unknown_costs": cost.unknown_calls,
         "mean_cost_nusd": round(Fraction(cost.nusd, len(valid))) if valid else None,
         "missed_corrections": len(missed),

@@ -40,6 +40,7 @@ START = "evaluation.start"
 DOLLAR = 1_000_000_000  # in nano-dollars
 DEVELOPMENT_NUSD = 2 * DOLLAR
 
+_SHOWN_DIFFERENCES = 5
 _ABSTAINED = frozenset(
     {
         "check_failed",
@@ -344,6 +345,18 @@ def estimate_nusd(
     return math.ceil(total)
 
 
+def largest_reserve_nusd(session: Session, model: str) -> int | None:
+    """The most that a live call of a System 2 model has reserved in development."""
+    columns = store.attempts.c
+    query = (
+        sa.select(sa.func.max(columns.reserve_nusd))
+        .join(store.runs, store.runs.c.id == columns.run_id)
+        .where(columns.mode == "live", columns.model == model, _of_split("development", None))
+    )
+    found: int | None = session.scalar(query)
+    return found
+
+
 def allowance_nusd(
     split: SplitName, *, budget_nusd: int, max_nusd: int, spent_nusd: int, spent_on_test_nusd: int
 ) -> int:
@@ -431,18 +444,23 @@ def _is_frozen(name: str) -> bool:
     return not (folder in _NOT_FROZEN_FOLDERS or name in _NOT_FROZEN or name.startswith("demo"))
 
 
+def data_hashes(data_dir: Path) -> dict[str, str]:
+    """The hash of every file of the data folder, by its name in the folder."""
+    data = {p.relative_to(data_dir).as_posix(): p for p in data_dir.rglob("*") if p.is_file()}
+    return {name: _digest(data[name]) for name in sorted(data)}
+
+
 def build_manifest(
     snapshot: RunSnapshot, *, data_dir: Path = DATA_DIR, source_dir: Path = Path(__file__).parent
 ) -> dict[str, Any]:
     """The settings, and the hash of every file that decides a result."""
     sources = {path.relative_to(source_dir).as_posix(): path for path in source_dir.rglob("*.py")}
-    data = {p.relative_to(data_dir).as_posix(): p for p in data_dir.rglob("*") if p.is_file()}
     return {
         "version": 1,
         "snapshot": snapshot.model_dump(mode="json"),
         "prompts": {name: _digest(source_dir / name) for name in _PROMPTS},
         "sources": {name: _digest(sources[name]) for name in sorted(sources) if _is_frozen(name)},
-        "data": {name: _digest(data[name]) for name in sorted(data)},
+        "data": data_hashes(data_dir),
     }
 
 
@@ -465,17 +483,42 @@ def _leaves(value: object, path: tuple[str, ...] = ()) -> Iterator[tuple[tuple[s
         yield path, _canonical(value)
 
 
+def read_manifest(path: Path) -> dict[str, Any] | None:
+    """The manifest in a file, or `None` if there is none that can be used."""
+    try:
+        found = json.loads(path.read_text(encoding="utf-8"))
+        manifest_hash(found)  # which not every JSON text allows
+    except (OSError, ValueError, RecursionError):
+        return None
+    return found if isinstance(found, dict) else None
+
+
 def manifest_differences(saved: Mapping[str, Any], current: Mapping[str, Any]) -> list[str]:
-    """One text for each difference, which names the setting or file."""
+    """One text for each difference, which names the setting or file.
+
+    A name that only `saved` has is not shown: a damaged file can hold a path or a key as a name.
+    """
     before, now = dict(_leaves(saved)), dict(_leaves(current))
+    known = {path[:length] for path in now for length in range(len(path) + 1)}
     found = []
     for path in sorted(before.keys() | now.keys()):
         if before.get(path) == now.get(path):
             continue
-        what = "is new" if path not in before else "is gone" if path not in now else "has changed"
-        part, name = path[0] if path else "manifest", ".".join(path[1:])
-        found.append(f"{part}: {name} {what}" if name else f"{part} {what}")
+        shown = path
+        while shown and shown not in known:
+            shown = shown[:-1]
+        name = f"{shown[0]}: {'.'.join(shown[1:])}".removesuffix(": ") if shown else "the manifest"
+        if path not in now:
+            found.append(f"an unknown entry in {name}")
+        else:
+            found.append(f"{name} {'has changed' if path in before else 'is new'}")
     return found
+
+
+def differences_text(found: Sequence[str]) -> str:
+    """The first few differences in one line, and how many more there are."""
+    more = len(found) - _SHOWN_DIFFERENCES
+    return "; ".join(found[:_SHOWN_DIFFERENCES]) + (f"; and {more} more" if more > 0 else "")
 
 
 def is_committed(path: Path) -> bool:
@@ -521,9 +564,10 @@ def _table(first: str, names: Iterable[str], rows: Mapping[str, Sequence[object]
     return [f"| {' | '.join(line)} |" for line in lines] + [""]
 
 
-def _yes(value: bool | None) -> str | None:
-    """A condition in words."""
-    return None if value is None else "yes" if value else "no"
+def _answers(verdicts: Iterable[Mapping[str, Any] | None], name: str) -> list[str | None]:
+    """A condition in words for each verdict; without a verdict there is none."""
+    words = {True: "yes", False: "no", None: "not known"}
+    return [None if one is None else words[one[name]] for one in verdicts]
 
 
 def _of(part: int, whole: int) -> str:
@@ -534,22 +578,23 @@ def _of(part: int, whole: int) -> str:
 def _verdict_lines(report: Mapping[str, Any]) -> list[str]:
     """The verdict, why, and that of each single run."""
     verdict, left = report["verdict"], report["left"]
-    if verdict is not None:
+    if verdict is not None and verdict["worth_it"] is not None:
         words = "worth it" if verdict["worth_it"] else "not worth it"
         lines = [f"**The full flow was {words}.**", ""]
     else:
+        calls = sum(report["arms"].get(arm, {}).get("unknown_costs", 0) for arm in ARMS[1:])
         why = (
-            f"{left['invalid']} invalid and {left['unfinished']} unfinished case-runs are left"
+            f"the cost of {calls} interrupted call{'' if calls == 1 else 's'} is not known"
+            if verdict is not None
+            else f"{left['invalid']} invalid and {left['unfinished']} unfinished case-runs are left"
             if any(left.values())
             else f"it needs all three arms and {REPEATS} runs of each case"
         )
         lines = [f"**No verdict yet:** {why}.", ""]
     singles = report["verdict_by_repeat"]
     everyone = [verdict, *singles]
-    rows = {
-        text: [_yes(one and one[name]) for one in everyone] for name, text in _CONDITIONS.items()
-    }
-    rows["All four, as the rule asks"] = [_yes(one and one["worth_it"]) for one in everyone]
+    rows = {text: _answers(everyone, name) for name, text in _CONDITIONS.items()}
+    rows["All four, as the rule asks"] = _answers(everyone, "worth_it")
     names = ["All runs", *(f"Single run {n}" for n in range(1, len(singles) + 1))]
     return lines + _table("Condition", names, rows)
 
@@ -568,6 +613,7 @@ def _arm_rows(arms: Sequence[Mapping[str, Any]]) -> dict[str, list[object]]:
         "Case-runs counted": [arm["case_runs"] for arm in arms],
         "Mean cost of a case-run": [None if mean is None else dollars(mean) for mean in means],
         "Cost of all case-runs": [dollars(arm["cost_nusd"]) for arm in arms],
+        "The part of it that is known": [dollars(arm["known_cost_nusd"]) for arm in arms],
         "Calls with an unknown cost, in it at their reserve": [a["unknown_costs"] for a in arms],
         "Missed corrections": [arm["missed_corrections"] for arm in arms],
         "Closed without a person": [arm["closed_without_person"] for arm in arms],

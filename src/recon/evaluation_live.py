@@ -5,12 +5,11 @@ everything that must hold. Whatever ends it, the same command goes on: a finishe
 asked about again.
 """
 
-import json
 import logging
 import threading
 import time
 from collections.abc import Callable
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import ThreadPoolExecutor, wait
 from dataclasses import dataclass
 from decimal import Decimal
 from functools import cached_property
@@ -19,7 +18,7 @@ from typing import Any
 
 import sqlalchemy as sa
 
-from recon import store
+from recon import store, worker
 from recon._providers import stripped_key, usable_key
 from recon.config import RunSnapshot, Settings
 from recon.evaluate import BASELINE_QUESTION, outcomes, truth_of
@@ -33,12 +32,15 @@ from recon.evaluation_base import (
     SplitName,
     allowance_nusd,
     baseline_workflow_id,
+    differences_text,
     dollars,
     estimate_nusd,
     evaluation_settings,
     find_left,
     is_committed,
+    largest_reserve_nusd,
     manifest_differences,
+    read_manifest,
     reading,
     spent,
     spent_everywhere,
@@ -59,10 +61,10 @@ from recon.workflows import RecordedModels
 
 _ACTOR = "cli:local"
 _OPEN = ("queued", "investigating")
-_SHOWN_DIFFERENCES = 5
 _QUESTIONS_AT_ONCE = 10
 _POLL_SECONDS = 0.2
 _PROGRESS_SECONDS = 15
+_FINISH_SECONDS = 2  # for the baseline's open calls after Ctrl+C
 _STOP_SECONDS = 60  # a worker stops within 5, but one that is still starting takes longer
 
 
@@ -98,8 +100,23 @@ class Offer:
 
     left: Left
     estimate_nusd: int | None
+    room_nusd: int | None  # for the calls that run at once; `None`: nobody knows yet
     allowance_nusd: int
+    budget_left_nusd: int  # the allowance if --max-usd were no limit
     spent_here_nusd: int  # in the evaluation's own database
+
+    @property
+    def needed_nusd(self) -> int:
+        """What the allowance must cover. Something, if all of it is unknown."""
+        if not self.left.counts:
+            return 0
+        return max(1, (self.estimate_nusd or 0) + (self.room_nusd or 0))
+
+    @property
+    def least_max_usd(self) -> str:
+        """The least maximum that would do, rounded up so that it works when it is typed."""
+        micros = -(-self.needed_nusd // 1_000)
+        return f"{Decimal(micros) / 1_000_000:.6f}"
 
 
 @dataclass(frozen=True)
@@ -131,44 +148,43 @@ def offer(request: Request, settings: Settings) -> Offer:
     with reading(evaluation_settings(settings).app_db_path) as session:
         left = _left(request, session)
         estimate = None if left.counts else 0
-        here = 0
+        here, reserve = 0, None
         if session is not None:
             estimate = estimate_nusd(
                 session, counts=left.counts, model=system2.model, effort=system2.effort
             )
             here = spent(session).nusd
+            reserve = largest_reserve_nusd(session, system2.model)
     total, on_test = spent_everywhere(settings.data_dir)
-    allowance = allowance_nusd(
+    budget_left = allowance_nusd(
         request.split,
         budget_nusd=settings.budget_nusd,
-        max_nusd=settings.budget_nusd if request.max_nusd is None else request.max_nusd,
+        max_nusd=settings.budget_nusd,
         spent_nusd=total.nusd,
         spent_on_test_nusd=on_test,
     )
-    return Offer(left, estimate, allowance, here)
+    limit = request.max_nusd
+    return Offer(
+        left=left,
+        estimate_nusd=estimate,
+        # Each call holds its reserve while it runs. One that finds no room makes its case-run
+        # invalid, and then the calls before it are paid for again.
+        room_nusd=None if reserve is None else worker._CASES_AT_ONCE * reserve,
+        allowance_nusd=budget_left if limit is None else min(budget_left, limit),
+        budget_left_nusd=budget_left,
+        spent_here_nusd=here,
+    )
 
 
 def _check_manifest(request: Request) -> None:
     """Refuse the test split unless a committed manifest matches (section 10, "Freeze")."""
-    try:
-        saved = json.loads(request.manifest_file.read_text(encoding="utf-8"))
-    except FileNotFoundError:
-        raise EvaluationError(
-            "the test split needs a manifest; `recon eval freeze` writes it"
-        ) from None
-    except (OSError, ValueError, RecursionError):
-        raise EvaluationError("the manifest is damaged and cannot be read") from None
-    if not isinstance(saved, dict):
+    if not request.manifest_file.exists():
+        raise EvaluationError("the test split needs a manifest; `recon eval freeze` writes it")
+    saved = read_manifest(request.manifest_file)
+    if saved is None:
         raise EvaluationError("the manifest is damaged and cannot be read")
-    found = manifest_differences(saved, request.manifest)
-    if found:
-        shown = "; ".join(found[:_SHOWN_DIFFERENCES])
-        more = len(found) - _SHOWN_DIFFERENCES
-        # A damaged manifest could hold anything as a name.
-        text = " ".join(shown.encode("ascii", "replace").decode().split())
-        raise EvaluationError(
-            f"the manifest does not match: {text}" + (f"; and {more} more" if more > 0 else "")
-        )
+    if found := manifest_differences(saved, request.manifest):
+        raise EvaluationError(f"the manifest does not match: {differences_text(found)}")
     if not is_committed(request.manifest_file):
         raise EvaluationError("the manifest must be committed as it is before the test split runs")
 
@@ -202,19 +218,25 @@ def approve(request: Request, settings: Settings) -> Offer:
             "the test split needs an estimate, and there is none: run development first, with "
             "every arm, this model and this effort"
         )
-    # Without an estimate, development may go on, because the worker's budget is the allowance.
-    needed = found.estimate_nusd if found.estimate_nusd is not None else 1
-    if needed > found.allowance_nusd:
-        what = "unknown" if found.estimate_nusd is None else dollars(needed)
-        limits = f"--max-usd {dollars(request.max_nusd)}"
-        limits += f", what is left of the budget of {dollars(settings.budget_nusd)}"
-        if request.split == "development":
-            limits += f", and what is left of the {dollars(DEVELOPMENT_NUSD)} for development"
-        raise EvaluationError(
-            f"the estimate is {what}, and this command may spend "
-            f"{dollars(found.allowance_nusd)}, the least of {limits}"
-        )
+    if found.needed_nusd > found.allowance_nusd:
+        raise EvaluationError(_too_little(found, request, settings))
     return found
+
+
+def _too_little(found: Offer, request: Request, settings: Settings) -> str:
+    """Why the money does not do, and the least maximum that would."""
+    estimate = "unknown" if found.estimate_nusd is None else dollars(found.estimate_nusd)
+    text = f"the estimate is {estimate}"
+    if found.room_nusd:
+        text += f", the calls that run at once need room for {dollars(found.room_nusd)} more"
+    text += f", and this command may spend {dollars(found.allowance_nusd)}; "
+    if found.needed_nusd <= found.budget_left_nusd:
+        return f"{text}the least that would do is --max-usd {found.least_max_usd}"
+    text += f"no --max-usd would do, as {dollars(found.budget_left_nusd)} is left of the budget of "
+    text += dollars(settings.budget_nusd)
+    if request.split == "development":
+        text += f" and the {dollars(DEVELOPMENT_NUSD)} for development"
+    return text
 
 
 # Running
@@ -229,6 +251,8 @@ def run_live(request: Request, settings: Settings, *, say: Callable[[str], None]
     approve(request, settings)
     ours = evaluation_settings(settings)
     try:
+        if running_worker(ours) is not None:  # before the lock below makes its file
+            raise WorkerRunning
         # A second command would start the same cases. Its lock is that of a worker, in a folder
         # of its own, because the real worker takes the other one later.
         with _only_worker(ours.model_copy(update={"data_dir": ours.data_dir / "command"})):
@@ -372,14 +396,17 @@ def _ask_baseline(
 
     telemetry = start_telemetry(settings)
     models = RecordedModels(engine, telemetry, settings)
+    pool = ThreadPoolExecutor(_QUESTIONS_AT_ONCE)
     try:
-        with ThreadPoolExecutor(_QUESTIONS_AT_ONCE) as pool:
-            for future in [pool.submit(ask, models, cases[i]) for i in case_ids]:
-                # In short waits, because on Windows a signal does not end a wait.
-                while not future.done():
-                    time.sleep(_POLL_SECONDS)
-                future.result()
+        futures = [pool.submit(ask, models, cases[i]) for i in case_ids]
+        # In short waits, because on Windows a signal does not end a wait.
+        while not stop.is_set() and wait(futures, _POLL_SECONDS).not_done:
+            pass
+        for future in wait(futures, _FINISH_SECONDS).done:
+            future.result()
     finally:
+        # A call that is still open keeps its reserve, as after a crash.
+        pool.shutdown(wait=False, cancel_futures=True)
         models.close()
         telemetry.close()
 
