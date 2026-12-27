@@ -148,8 +148,78 @@ def test_what_the_airline_owes(ask: Ask) -> None:
     assert [said["facts"][-1] for said in found[:3]] == [
         "The airline confirmed €705.10 and has paid nothing yet. It has until 3 Apr 2026.",
         "The airline confirmed €705.10 and has paid nothing yet. It was due on 1 Mar 2026.",
-        "The airline confirmed €705.10 and paid €605.10. €100.00 is missing.",
+        "The airline confirmed €705.10 and paid €605.10. €100.00 is missing. "
+        "It has until 3 Apr 2026.",
     ]
+
+
+def simple(
+    *refunds: int, fee: int = 0, owed: int | None = None, taken: int = 0, expected: int = 100
+) -> RefundCase:
+    """A case of a payment of €100, with amounts in whole euros."""
+    case = next(case for case in load_served() if case.id == STORY).model_dump()
+    first = case["refunds"][0]
+    linked = {"id": "booking-linked", "refund_outstanding_cents": (owed or 0) * 100}
+    bank = {"id": "chargeback-1", "amount_cents": taken * 100, "opened_on": "2026-03-01"}
+    cents = {"expected_cents": expected * 100, "settled_cents": expected * 100}
+    settled_on = case["settlement"]["settled_on"] if expected else None
+    return RefundCase.model_validate(
+        case
+        | {
+            "payment": case["payment"] | {"amount_cents": 10_000},
+            "fare_rules": case["fare_rules"] | {"cancellation_fee_cents": fee * 100},
+            "refunds": [
+                first | {"id": f"refund-{i}", "amount_cents": euro * 100}
+                for i, euro in enumerate(refunds)
+            ],
+            "settlement": case["settlement"] | cents | {"settled_on": settled_on},
+            "linked_bookings": [] if owed is None else [linked],
+            "chargebacks": [bank] if taken else [],
+        }
+    )
+
+
+def test_agree_is_never_said_while_a_question_is_open(ask: Ask) -> None:
+    made = [
+        simple(*refunds, fee=fee, owed=owed, taken=taken, expected=expected)
+        for refunds in ((), (100,), (50, 50), (85,), (100, 100), (30, 70))
+        for fee in (0, 15)
+        for owed in (None, 0, 50, 100)
+        for taken in (0, 20)
+        for expected in (0, 85, 100)
+    ]
+    found = ask("about.js", "aboutCase", [[case.model_dump(mode="json")] for case in made])
+    said = ["agree" in one["headline"] for one in found]
+    clear = [compute_facts(case).clear_match for case in made]
+    assert any(clear)
+    assert [
+        one["headline"]
+        for one, agrees, is_clear in zip(found, said, clear, strict=True)
+        if agrees and not is_clear
+    ] == []
+
+
+def test_what_is_easily_told_wrong(ask: Ask) -> None:
+    made = [simple(100, fee=15), simple(100, owed=100), simple(100, owed=0), simple(taken=20)]
+    made += [simple(100, expected=90), simple(100, taken=20)]
+    found = ask("about.js", "aboutCase", [[case.model_dump(mode="json")] for case in made])
+    fee, linked, nothing_owed, bank, less, both = found
+    assert fee["headline"] == "Refunded in full, although a fee of €15.00 may apply"
+    assert linked["headline"] == "The amounts match, but €100.00 is still owed on a linked booking"
+    assert nothing_owed["facts"][-1] == (
+        "Another booking is linked to this one. No refund is owed on it."
+    )
+    assert bank["facts"][2:4] == [
+        "We have refunded nothing ourselves so far.",
+        "The customer took €20.00 back through the bank on 1 Mar 2026.",
+    ]
+    assert both["headline"] == (
+        "Refunded in full, and the customer took €20.00 back through the bank"
+    )
+    assert less["facts"][-1] == (
+        "The airline paid us all of the €90.00 that it had confirmed. "
+        "It confirmed €10.00 less than we refunded."
+    )
 
 
 # What a run can be started with
