@@ -1,6 +1,6 @@
 """The console: one web app for the page, its API and the outside interfaces."""
 
-from collections.abc import AsyncIterator, Collection, Sequence
+from collections.abc import AsyncIterator, Collection, Mapping, Sequence
 from contextlib import AbstractAsyncContextManager, AsyncExitStack, asynccontextmanager
 from dataclasses import dataclass
 from typing import Protocol, cast
@@ -30,6 +30,7 @@ class Shared:
     service: Service
     engine: sa.Engine  # the application database
     hosts: frozenset[str]
+    cases: Mapping[str, RefundCase]  # those that are served, by ID
 
 
 class Mountable(Protocol):
@@ -67,7 +68,11 @@ def create_app(
         saved_cases=saved_cases,
     )
     shared = Shared(
-        settings, service, engine, frozenset({f"127.0.0.1:{port}", f"localhost:{port}"})
+        settings=settings,
+        service=service,
+        engine=engine,
+        hosts=frozenset({f"127.0.0.1:{port}", f"localhost:{port}"}),
+        cases=console.cases,
     )
     running: list[AbstractAsyncContextManager[object]] = []
 
