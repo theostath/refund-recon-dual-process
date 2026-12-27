@@ -186,7 +186,7 @@ def _tell_end(request: "Request", ended: "Ended") -> int:
     _say(
         f"{'stopped' if ended.interrupted else 'not complete'}: {', '.join(parts)}; "
         "the same command goes on, and finished case-runs are not paid for again, but the calls of "
-        "a case-run that hit the budget are"
+        "a case-run that hit the budget are, and so are those of one that failed or was cancelled"
     )
     return 1
 
