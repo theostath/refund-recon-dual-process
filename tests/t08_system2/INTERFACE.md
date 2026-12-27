@@ -271,7 +271,7 @@ After each step `elapsed_ms` is added to `active_ms`. The step's result is taken
 
 | `cause` | When | `detail` | Label in §10 |
 |---|---|---|---|
-| `None` | the check passed | | by candidate |
+| `None` | the check passed | | by candidate, or invalid with the reason `s1_unavailable` (amendment 5.4) |
 | `invalid_output` | no output retry left | the last `problem` | abstained |
 | `tool_violations` | the second violation | the last violation | abstained |
 | `time_limit` | | | abstained |
