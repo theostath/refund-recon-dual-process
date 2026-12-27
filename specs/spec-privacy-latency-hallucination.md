@@ -1,6 +1,6 @@
 # Spec: personal data, latency and hallucinations
 
-Intent: `specs/intent-privacy-latency-hallucination.md` · Status: draft v1 · 2026-12-27
+Intent: `specs/intent-privacy-latency-hallucination.md` · Status: v2, grilled · 2026-12-27
 Extends `specs/contract-refund-reconciliation.md` (sections 3, 5, 8, 10) and T15.
 
 ## Ask
@@ -25,7 +25,7 @@ Read on 2026-12-27.
   check (`src/recon/check.py`, `evidence`). Reference texts reach System 2 through `run_tool`
   (`src/recon/system2.py:369`), after the screen by Jev (`:372`).
 - The notes-only baseline of the evaluation asks Jev outside that path
-  (`src/recon/evaluation_live.py`, `_ask_baseline`; T15, not committed yet).
+  (`src/recon/evaluation_live.py:334`, `_ask_baseline`).
 - Prompts and answers go to the local telemetry and to Langfuse (`src/recon/telemetry.py:630`).
 - Each attempt saves `started_at` and `finished_at` in milliseconds (`src/recon/models.py:662`, `:677`).
   No figure is made from them.
@@ -59,7 +59,7 @@ Read on 2026-12-27.
 | D-9 | The worker saves what each placeholder stands for in a new table `pseudonyms`. The console shows approvers the original notes, and puts the names back into explanations. No span, log, outside answer or DBOS step has the mapping | Compute it again in the console | The console would need the 400 MB model. A new table needs no migration |
 | D-10 | Both systems' prompts say what a placeholder is, and that it is no evidence | Say nothing | Models could take `PERSON_1` for a data error |
 | D-11 | A switch `REDUCE_PERSONAL_DATA`, on by default, saved in the run's settings. Off is refused in live mode, except for the development comparison of D-12 | No switch | The effect on right answers can only be measured with both |
-| D-12 | One comparison on development: 30 exceptions, arm `both`, one repeat, with and without the reduction | Skip it; all cases three times | Shows a large loss for about $0.15. A small one stays unseen, and the report says so |
+| D-12 | One comparison on development: 30 exceptions, arm `both`, one repeat, with and without the reduction. The reduction stays on whatever it shows, and a loss is reported | Skip it; all cases three times; switch it off after a loss | Shows a large loss for about $0.15. A small one stays unseen, and the report says so. Privacy goes first (G-2) |
 | D-13 | Latency of a **call**: `finished_at - started_at` of one finished live attempt, by model and purpose. Failed attempts are counted beside it, with their own slowest | Mix failures in | A timeout of 60 s says something else than a slow answer |
 | D-14 | Latency of a **case**: the sum of its calls, retries included, from first to last answer without waits in line or for a person | Wall time | Waits depend on the load that the evaluation makes itself |
 | D-15 | Percentiles by nearest rank, no interpolation. p95 needs 20 calls and p99 needs 100, else `null` and "too few". The number of calls is always shown, with p50 and the slowest | Always print a number | A p99 of 30 calls is the slowest one under another name |
@@ -154,15 +154,25 @@ uv run recon cost --openrouter                                                 #
 
 ## Open questions
 
-1. Is a 400 MB language model acceptable in a toy project's install? Recommended: yes. The small one is
-   13 MB and missed a name in 5 of 122 texts.
-2. Who labels the 40 sentences? Recommended: the originator, about 20 minutes. A model may not.
+None. The grill settled them, below.
 
 ## Notes
 
 New dependencies: `spacy`, and `en_core_web_lg` 3.8.0 as a pinned URL with its hash in `uv.lock`. CI
 downloads it once and caches it. The prompts change, so every recording and every development result
 before P2 is void. Table `pseudonyms` is new; existing databases get it from `init_db`.
+
+## Grill, 2026-12-27
+
+The originator took every recommendation.
+
+| # | Question | Answer | In |
+|---|---|---|---|
+| G-1 | Is a language model of about 400 MB acceptable? | Yes. The small one missed a name in 5 of 122 texts | D-2 |
+| G-2 | Is the reduction kept if it costs right answers? | Yes, always, and the loss is reported | D-12 |
+| G-3 | Who labels the 40 sentences? | The originator. Without the labels, only what code proves is reported | D-20 |
+| G-4 | Does a hallucination stop a proposal? | No, it is only counted for now | D-21 |
+| G-5 | Do people see real names in explanations? | Yes, when signed in. Other programs and Langfuse never do | D-9 |
 
 ## AC status
 
