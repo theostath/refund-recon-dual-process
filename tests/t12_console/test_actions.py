@@ -1,5 +1,6 @@
 """What people change through the console: runs, decisions, books, crash points, the worker."""
 
+from collections.abc import Callable
 from typing import Any
 
 import pytest
@@ -79,6 +80,8 @@ def test_the_options_are_what_can_be_chosen(world: World) -> None:
     assert found["mode"] == "live"
     assert found["default_effort"] == "low"
     assert found["case_ids"] == [f"case-{name}" for name in world.names]
+    assert found["clear_case_ids"] == ["case-clear"]
+    assert found["saved_case_ids"] is None, "live mode has no use for saved answers"
     assert [model["id"] for model in found["models"]] == list(SYSTEM2_MODELS)
     assert [model["id"] for model in found["models"] if model["default"]] == [DEFAULT]
     assert found["models"][3] == {
@@ -97,6 +100,28 @@ def test_the_options_are_what_can_be_chosen(world: World) -> None:
         {"name": "after_save_before_checkpoint", "systems": both},
         {"name": "after_ledger_commit_before_checkpoint", "systems": []},
     ]
+
+
+@pytest.mark.parametrize(
+    ("mode", "saved", "expected"),
+    [
+        ("replay", ("two", "one", "elsewhere"), ["case-one", "case-two"]),
+        ("replay", (), []),
+        ("replay", None, None),
+        ("live", ("one",), None),
+    ],
+)
+def test_the_options_say_which_cases_have_saved_answers(
+    worlds: Callable[..., World],
+    mode: str,
+    saved: tuple[str, ...] | None,
+    expected: list[str] | None,
+) -> None:
+    world = worlds("clear", "one", "two", "three", saved=saved, MODEL_MODE=mode)
+    found = world.sign_in("operator").read("/api/options")
+    assert found["mode"] == mode
+    assert found["saved_case_ids"] == expected
+    assert found["clear_case_ids"] == ["case-clear"]
 
 
 # Decisions

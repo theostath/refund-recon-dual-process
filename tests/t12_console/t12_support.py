@@ -263,6 +263,7 @@ class World:
         *,
         real_workers: bool = False,
         interfaces: Sequence[Any] = (),
+        saved: Sequence[str] | None = None,
         **changes: Any,  # noqa: ANN401 - settings
     ) -> None:
         self.folder = folder
@@ -297,6 +298,7 @@ class World:
         self.stub = StubSupervisor()
         self.supervisor: Any = self.new_supervisor() if real_workers else self.stub
         self.interfaces = interfaces
+        self.saved = None if saved is None else [f"case-{name}" for name in saved]
         self._open()
 
     def _open(self) -> None:
@@ -308,6 +310,7 @@ class World:
             cases=[make_case(name) for name in self.names],
             interfaces=self.interfaces,
             port=PORT,
+            saved_cases=self.saved,
         )
         # Answers of status 500 are looked at like all others.
         self.client = TestClient(self.app, base_url=ORIGIN, raise_server_exceptions=False)

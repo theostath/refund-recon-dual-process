@@ -141,6 +141,49 @@ def test_from_the_first_start_to_the_second_console(
     assert not [text for text in printed if password in text or "Traceback" in text]
 
 
+@pytest.mark.usefixtures("settings")
+def test_every_case_that_replay_offers_can_be_replayed(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    assert cli.main(["users", "create", "somebody", "--role", "operator"]) == 0
+    password = capsys.readouterr().out.split()[2]
+    with Console(tmp_path, "--port", "0") as console:
+        console.sign_in("somebody", password)
+        options = console.ask("/api/options")
+        clear, saved = options["clear_case_ids"], options["saved_case_ids"]
+        assert len(clear) == 40
+        assert len(saved) == 4
+        assert not set(clear) & set(saved)
+        console.ask("/api/runs", {"case_ids": [*clear, *saved]})
+
+        def rows() -> list[dict[str, Any]]:
+            found: list[dict[str, Any]] = console.ask("/api/cases")["cases"]
+            return found
+
+        busy = {"queued", "investigating"}
+        wait_until(lambda: not busy & {row["state"] for row in rows()}, "the end of the run")
+        ended = {row["case_id"]: row for row in rows()}
+        assert ended.keys() == {*clear, *saved}
+        assert {ended[name]["state"] for name in clear} == {"closed_match"}
+        assert {ended[name]["attempts"] for name in clear} == {0}
+        assert [name for name in saved if ended[name]["cause"] == "workflow_error"] == []
+        assert all(ended[name]["attempts"] for name in saved)
+        assert console.interrupt() == 0
+
+
+@pytest.mark.usefixtures("settings")
+def test_nothing_is_said_about_a_folder_of_ones_own(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    assert cli.main(["users", "create", "somebody", "--role", "operator"]) == 0
+    password = capsys.readouterr().out.split()[2]
+    arguments = ("--port", "0", "--no-worker", "--recordings", str(tmp_path))
+    with Console(tmp_path, *arguments) as console:
+        console.sign_in("somebody", password)
+        assert console.ask("/api/options")["saved_case_ids"] is None
+        assert console.interrupt() == 0
+
+
 def test_looking_only_and_a_port_that_is_taken(tmp_path: Path, settings: Settings) -> None:
     looking, refused = tmp_path / "looking", tmp_path / "refused"
     looking.mkdir()

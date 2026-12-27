@@ -207,6 +207,7 @@ def test_the_page_offers_everything_the_api_can_do() -> None:
     ]
     assert [action for action in actions if not re.search(rf"[\"'`]{action}[\"'`]", text)] == []
     fields = ["X-Recon-Action", "may_decide", "unknown_costs", "support_score", "claim_scores"]
+    fields += ["clear_case_ids", "saved_case_ids"]
     fields += ["posted_cents", "closed_without_person", "steps_known", "uncertain"]
     assert [name for name in fields if name not in text] == []
 

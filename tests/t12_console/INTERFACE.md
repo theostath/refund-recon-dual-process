@@ -13,7 +13,8 @@ they share. The page's author needs [Every request](#every-request), the API and
 ```python
 def create_app(settings: Settings, *, supervisor: Supervisor | None = None,
                cases: Sequence[RefundCase] | None = None,
-               interfaces: Sequence[Mountable] | None = None, port: int = 8000) -> FastAPI
+               interfaces: Sequence[Mountable] | None = None, port: int = 8000,
+               saved_cases: Collection[str] | None = None) -> FastAPI
 
 @dataclass(frozen=True)
 class Shared:                       # what T13 and T14 get
@@ -164,11 +165,17 @@ A refused sign-in is the same answer whatever the reason was: unknown name, wron
  "default_effort": "low",
  "crash_points": [{"name": "mid_model_call", "systems": ["system1", "system2"]},
                   {"name": "after_ledger_commit_before_checkpoint", "systems": []}],
- "case_ids": ["case-07e5ff12"]}
+ "case_ids": ["case-07e5ff12", "case-f3f649a4"],
+ "clear_case_ids": ["case-07e5ff12"],
+ "saved_case_ids": ["case-f3f649a4"]}
 ```
 
 `models` is `SYSTEM2_MODELS` in its order, and `crash_points` are the four of §4 in theirs. `mode`, `default` and
 `default_effort` are what a run started now gets without a choice. `case_ids` are the cases that can be started.
+
+- `clear_case_ids`: those whose records agree (`Facts.clear_match`), so that no model is asked, in either mode.
+- `saved_case_ids`: those with saved answers, for the default model and effort only. It is `null` in live mode, and in replay mode if
+  `create_app` got `saved_cases=None`: nobody knows then. Both lists are in the order of `case_ids` and have no other case.
 
 ### `GET /api/summary`
 
@@ -378,7 +385,8 @@ class Supervisor:                   # may be used from several threads
 
 - Without any account, a line on stderr names `recon users demo`.
 - `--recordings` goes to the worker, in both modes, since a run keeps the mode it was started in. Default: `recon.demo.RECORDINGS`, the committed
-  ones. They cover the demo's five cases with the default model; in replay mode any other case ends in review with the cause `workflow_error`.
+  ones. They cover the demo's five cases with the default model; in replay mode any other case that needs a model ends in review with the cause
+  `workflow_error`. `recon.demo.saved_cases()` names those that do need one; `recon serve` gives them to `create_app`, but not with `--recordings`.
 - No output has a traceback, a key or a password.
 - The results of a demo: `RECON_DATA_DIR=var/demo/<name>`, once `recon users demo` to get accounts, once `recon serve --no-worker`.
 
@@ -405,6 +413,15 @@ gives, starting a run, the worker, the crash points, the book, telemetry, and fo
   right, because only the evaluation knows the true answers.
 - **`#model-note`**, in `index.html` itself: the evaluation's verdict is about the default model. Visible at the choice of a model while another one is chosen,
   and beside a run with another one (§4).
+- **In replay mode only what can be replayed is offered** when `saved_case_ids` is known: the clear cases and the saved ones, with the default
+  model and effort. The page says how many cases are left out and why.
+- **A case page begins with what the case is about**, before any decision: `aboutCase(refund_case)` of `about.js` gives `{headline, facts}` from
+  the records alone, and never says who is right. The headline is the page's title, with the case ID below it. Beside the facts are the
+  notes and, from `facts.candidates`, the possible answers, with the proposed or final one marked.
+- `startChoice(options, form)` of `choice.js` gives what the start page offers and sends. Both modules touch no document, and `test_words.py` runs
+  them in Node; it is skipped where Node is missing.
+- **A model that is not needed** is named: before the start, how many of the chosen cases need none; after it, that System 2's model was not asked
+  if every case of the run ended as `closed_match`.
 - Codes have plain words; `recon.demo_report` has good ones. Cases with `closed_without_person` can be found for spot checks.
 - Only actions in `can` are offered. If `may_decide.allowed` is false, its message stands where the buttons would be. The server decides in any case.
 - Kill, open a book, and reject ask once more before they act.
