@@ -257,6 +257,10 @@ The originator took every recommendation.
   telephone, mobile, cell, call, ring or whatsapp, with an optional full stop, colon, "me", "us", "at" or
   "on" between. Elsewhere they stay, since ticket serials look the same.
 - A-5: missed words spread from every name found, not only from full names. This was open in D-5.
+- A-6, for P3, from the check of T15: a test report whose data could not be compared says so in the
+  report itself, not only on stderr. Accepted as they are: the room for parallel calls comes from
+  reserves already seen, so raising `SYSTEM2__MAX_TOKENS` between runs can cost calls twice (never more
+  than `--max-usd`); and a new, committed freeze after a change of the truth is a new evaluation.
 - Known limit: a ticket number that begins with 00 can be taken for a phone, and is then replaced.
 
 ## AC status
