@@ -1,6 +1,6 @@
 # Spec: personal data, latency and hallucinations
 
-Intent: `specs/intent-privacy-latency-hallucination.md` · Status: v4, judged · 2026-12-27
+Intent: `specs/intent-privacy-latency-hallucination.md` · Status: v5, judged, amended by P1 · 2026-12-27
 Extends `specs/contract-refund-reconciliation.md` (sections 3, 5, 8, 10) and T15.
 
 ## Ask
@@ -133,7 +133,8 @@ daughter cousin friend colleague neighbour neighbor partner twin roommate compan
 client agent refund refunds payment payments settlement booking reservation chargeback fee fare form note
 first second third one two three zero hers his mr mrs ms miss dr sir madam person email phone iban
 placeholder notice advice audit finance compliance evaluation timeline voicemail i ai, the weekdays and
-the months. So a person called May or April by first name alone is missed, and this is said.
+the months. A month that the detector marks as part of a `PERSON`, directly before a name word, belongs to
+the name ("May Okoro"). A person called May by first name alone is missed, and this is said.
 
 `pyproject.toml` pins the wheel of the language model by URL. Hatchling refuses a direct reference in
 `dependencies` unless `[tool.hatch.metadata] allow-direct-references = true`; `[tool.uv.sources]` is the
@@ -243,6 +244,20 @@ The originator took every recommendation.
 | G-3 | Who labels the 40 sentences? | The originator. Without the labels, only what code proves is reported. The judges made it 70; the originator was told, and may still decline | D-20 |
 | G-4 | Does a hallucination stop a proposal? | No, it is only counted for now | D-21 |
 | G-5 | Do people see real names in explanations? | Yes, when signed in. Other programs and Langfuse never do | D-9 |
+
+## Amendments
+
+**2026-12-27, from the tests of P1.** All narrow what can leak; the panel's decisions stand.
+
+- A-1: a month as a first name, see the list under P1.
+- A-2: characters that Unicode calls "default ignorable" and `clean_text` keeps (U+034F, the Hangul
+  fillers, variation selectors, Mongolian separators) are removed too, in `privacy.py`.
+- A-3: the detector gets a curly apostrophe as a straight one. The text itself keeps its own.
+- A-4: ten digits, together or in groups, are a phone directly after one of the words phone, tel,
+  telephone, mobile, cell, call, ring or whatsapp, with an optional full stop, colon, "me", "us", "at" or
+  "on" between. Elsewhere they stay, since ticket serials look the same.
+- A-5: missed words spread from every name found, not only from full names. This was open in D-5.
+- Known limit: a ticket number that begins with 00 can be taken for a phone, and is then replaced.
 
 ## AC status
 
