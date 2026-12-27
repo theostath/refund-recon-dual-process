@@ -83,7 +83,7 @@ class Gate:
         except Exception as error:
             # Here and not in Starlette's outermost layer, which adds no header and lets the
             # server print the whole error.
-            _log.error("%r failed (%s)", scope["path"], _where(error))
+            _log.error("%r failed (%s)", scope["path"], where(error))
             if started:
                 raise
             answer = problem(500, "internal", "Something unexpected went wrong in the console.")
@@ -161,7 +161,7 @@ def _replay(body: bytes, receive: Receive) -> Receive:
     return replay
 
 
-def _where(error: Exception) -> str:
+def where(error: Exception) -> str:
     """The kind and place of an error; its text could have anything in it."""
     frames = traceback.extract_tb(error.__traceback__)
     return f"{type(error).__name__} at {Path(frames[-1].filename).name}:{frames[-1].lineno}"
