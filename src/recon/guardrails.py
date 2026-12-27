@@ -5,6 +5,7 @@ caller, which saves them.
 """
 
 import json
+import re
 import unicodedata
 from typing import Any, Literal
 
@@ -31,6 +32,7 @@ VIOLATIONS: frozenset[ToolStatus] = frozenset(
     {"unknown_tool", "invalid_arguments", "unlinked_record"}
 )
 _REMOVED_CATEGORIES = frozenset({"Cc", "Cf", "Cs"})
+_PLACEHOLDER = re.compile(r"(?<![^\W_])(?:PERSON|EMAIL|PHONE|CARD|IBAN)_[0-9]+")
 _PARAMETERS = {"get_record": "record_id", "get_linked_booking": "booking_id"}
 
 
@@ -143,6 +145,17 @@ def records_by_id(case: RefundCase) -> dict[str, Record]:
     return {record.id: record for record in records}
 
 
+def _cut(text: str, limit: int) -> str:
+    """The start of a text, without a placeholder that the limit falls in.
+
+    The first part of `PERSON_12` would be `PERSON_1`, who is somebody else.
+    """
+    for found in _PLACEHOLDER.finditer(text):
+        if found.start() < limit < found.end():
+            return text[: found.start()]
+    return text[:limit]
+
+
 def requested_id(name: str, arguments: str) -> str | None:
     """The ID that a tool call asks for, or None if the tool or its arguments are not valid."""
     try:
@@ -169,7 +182,7 @@ def run_tool(case: RefundCase, name: str, arguments: str, *, limits: Limits) -> 
     if isinstance(record, LinkedBooking) != (name == "get_linked_booking"):
         return ToolResult(status="wrong_tool")
     cleaned = clean_text(record.reference_text)
-    given = cleaned[: limits.tool_result_chars]
+    given = _cut(cleaned, limits.tool_result_chars)
     return ToolResult(
         status="ok",
         record=shown_by_id(shown_records(case))[record_id],
