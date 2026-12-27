@@ -152,6 +152,9 @@ def test_many_answers_on_one_connection(live: World) -> None:
         assert agent.send(too_large).status_code == 413
         assert agent.send(headers={"Authorization": None}).status_code == 401
         assert agent.send(b"{").status_code == 400
+        assert agent.send(headers={"Host": "evil.example"}).status_code == 400
+        assert agent.send(headers={"Origin": "http://evil.example"}).status_code == 403
+        assert agent.send(path="/mcp/").status_code == 404
         assert agent.harmless("list_cases").code is None
 
 

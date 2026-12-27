@@ -221,6 +221,27 @@ def test_foreign_hosts_and_origins_are_refused(shared: World) -> None:
     assert agent.send(message, headers=by_name).status_code == 200
 
 
+def test_what_the_console_refuses_has_no_length_either(shared: World) -> None:
+    """F-21 concerns every address with a part `mcp`, and every request with the version header."""
+    version = {"MCP-Protocol-Version": "2025-11-25"}
+    foreign = {"Host": "evil.example"}
+    elsewhere = {"Origin": "http://evil.example"}
+    for path, headers, status in (
+        ("/mcp", foreign, 400),
+        ("/mcp", elsewhere, 403),
+        ("/mcp/", {}, 404),
+        ("/mcp/more", {}, 404),
+        ("/api/mcp", {}, 401),
+        ("/nowhere", version, 404),
+        ("/nowhere", version | foreign, 400),
+    ):
+        answer = shared.client.post(path, json=rpc("ping"), headers=headers | {"X-Test": "1"})
+        assert answer.status_code == status, path
+        assert "content-length" not in answer.headers, (path, headers)
+    # The pages of the console keep theirs.
+    assert "content-length" in shared.client.get("/").headers
+
+
 def test_the_server_checks_hosts_and_origins_itself(shared: World) -> None:
     """The contract asks for explicit ones, so they hold without the console in front."""
     from recon.interfaces import mcp

@@ -67,7 +67,8 @@ Checked in this order. A later check only happens if the earlier ones passed.
 - **The minute slides** [C]: a request is refused if 30 were counted in the 60 seconds before it. One that is exactly 60 seconds old is out.
 - **A client is counted once**, whichever of its tokens it uses, and over MCP and A2A together. Two clients of one person are two clients.
 - **401** has `WWW-Authenticate: Bearer`. It is the same answer, byte for byte, whatever is wrong with the token. **429** has `Retry-After` with what `take` gave.
-- **No answer from behind the console's own checks has a `Content-Length`** (F-21), also no 401, 405, 413 or 429.
+- **No answer has a `Content-Length`** (F-21), also no 401, 405, 413 or 429. The console leaves it out of its own answers too, if the path has a part
+  `mcp` or the request has an `MCP-Protocol-Version` header: its refusals of a Host or an Origin, and its 404 for `/mcp/`.
 
 The three refusals of the gate have a body that the official client turns into an `MCPError` with this code, message and data:
 
