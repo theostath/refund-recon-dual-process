@@ -231,7 +231,7 @@ def test_what_the_console_refuses_has_no_length_either(shared: World) -> None:
         ("/mcp", elsewhere, 403),
         ("/mcp/", {}, 404),
         ("/mcp/more", {}, 404),
-        ("/api/mcp", {}, 401),
+        ("/api/mcp", {}, 403),
         ("/nowhere", version, 404),
         ("/nowhere", version | foreign, 400),
     ):
