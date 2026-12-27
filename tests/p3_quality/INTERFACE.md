@@ -21,7 +21,8 @@ Any further column must be nullable. `init_db` adds the table to an existing dat
 - **One row for each live request that ended**, so a retry has its own. No row: a replayed call, a saved answer that is used again, and a
   call whose process was killed at any time before its answer was saved.
 - **The row is written in a transaction of its own, after the attempt's end is committed** [C]. Whatever goes wrong there is ignored: the answer or the
-  error of the call, its attempt row, its cost and the pause of the provider are the same as without it.
+  error of the call, its attempt row, its cost and the pause of the provider are the same as without it. It waits 1 s at most for
+  another writer, with `write_session(engine, wait_ms=...)`, which then sets the usual wait again.
 
 | `outcome` [C] | When |
 |---|---|

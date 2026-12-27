@@ -1,6 +1,7 @@
 """The time of a call is that of its request alone, and saving it can do no harm (D-13)."""
 
 import os
+import sqlite3
 import subprocess
 import sys
 from collections.abc import Callable
@@ -332,6 +333,22 @@ def test_a_replayed_call_has_no_time(engine: sa.Engine, tmp_path: Path, system: 
     assert saved_times(engine) == []
 
 
+def test_a_replayed_call_that_fails_has_no_time(engine: sa.Engine, tmp_path: Path) -> None:
+    folder = tmp_path / "recordings"
+    replayed = {"recordings": folder, "typesafe_api_key": None, "openrouter_api_key": None}
+    call = make_call(settings=snapshot("replay"))
+    with pytest.raises(models.UnknownRequest) as caught:
+        ask2(make_access(engine, **replayed), call)
+    broken = chat_body() | {"choices": []}
+    write_recording(folder, caught.value.request_hash, 0, "openrouter", broken)
+
+    with pytest.raises(models.ProviderError):
+        ask2(make_access(engine, **replayed), call)
+
+    assert [row["status"] for row in attempts(engine)] == ["failed"]
+    assert saved_times(engine) == []
+
+
 # A time that cannot be saved
 
 
@@ -465,3 +482,26 @@ def test_the_table(engine: sa.Engine) -> None:
         assert column["nullable"] is not required, name
     keys = sa.inspect(engine).get_pk_constraint("call_times")["constrained_columns"]
     assert keys == ["attempt_id"]
+
+
+def test_a_paid_answer_waits_a_moment_only_for_its_time(engine: sa.Engine) -> None:
+    """Another writer takes the lock when the answer is saved, and keeps it."""
+    waits: list[int] = []
+    other = sqlite3.connect(str(engine.url.database), isolation_level=None)
+
+    def statement(_c: object, _k: object, text: str, *_rest: object) -> None:
+        if text.startswith("PRAGMA busy_timeout="):
+            waits.append(int(text.partition("=")[2]))
+            if len(waits) == 1:
+                other.execute("BEGIN IMMEDIATE")
+
+    sa.event.listen(engine, "before_cursor_execute", statement)
+    try:
+        answer = ask2(make_access(engine, FakeProvider([good("openrouter")])))
+    finally:
+        other.close()
+
+    assert answer.reused is False
+    assert waits == [1_000, store.BUSY_TIMEOUT_MS]  # and then as patient as before
+    assert [row["status"] for row in attempts(engine)] == ["completed"]
+    assert saved_times(engine) == []
