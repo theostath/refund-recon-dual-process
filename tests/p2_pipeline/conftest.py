@@ -5,7 +5,7 @@ import socket
 import sys
 from collections.abc import Callable, Iterator
 from pathlib import Path
-from typing import TYPE_CHECKING, NoReturn
+from typing import TYPE_CHECKING, Any
 
 import pytest
 
@@ -32,22 +32,27 @@ SETTINGS_PREFIXES = (
 )
 
 
-def _no_network(*_args: object, **_kwargs: object) -> NoReturn:
-    raise AssertionError("a test tried to use the network")
+# The block lasts until the end of the whole test run, and later folders use this computer's own
+# sockets. So only the outside world is out of reach.
+_THIS_COMPUTER = ("127.0.0.1", "::1", "localhost", None)
+_resolve = socket.getaddrinfo
+
+
+def _only_this_computer(host: Any, *args: Any, **kwargs: Any) -> Any:  # noqa: ANN401 - as given
+    if host not in _THIS_COMPUTER:
+        raise AssertionError("a test tried to use the network")
+    return _resolve(host, *args, **kwargs)
 
 
 @pytest.fixture(scope="session", autouse=True)
 def isolated(tmp_path_factory: pytest.TempPathFactory) -> Iterator[None]:
     """Hide real settings from the tests and their processes, and block the network."""
-    import httpx2
-
     with pytest.MonkeyPatch.context() as patch:
         for name in list(os.environ):
             if name.upper().startswith(SETTINGS_PREFIXES):
                 patch.delenv(name)
         patch.chdir(tmp_path_factory.mktemp("no-env-file"))
-        patch.setattr(socket, "getaddrinfo", _no_network)
-        patch.setattr(httpx2.HTTPTransport, "handle_request", _no_network)
+        patch.setattr(socket, "getaddrinfo", _only_this_computer)
         yield
 
 
