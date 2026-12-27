@@ -20,6 +20,7 @@ from recon.config import Settings
 from recon.facts import RefundCase
 from recon.generate import load_served
 from recon.outbox import Sender, make_sender
+from recon.privacy import Detector, load_detector
 from recon.telemetry import start_telemetry
 from recon.workflows import (
     APPLICATION,
@@ -30,6 +31,7 @@ from recon.workflows import (
     Workflows,
     WorkQueue,
     dbos_url,
+    stop_old_work,
 )
 
 if sys.platform == "win32":
@@ -156,6 +158,7 @@ def _stop_on_signals(stop: threading.Event) -> Iterator[None]:
 def run_worker(
     settings: Settings,
     *,
+    detector: Detector | None = None,
     cases: Sequence[RefundCase] | None = None,
     recordings: Path | None = None,
     record: bool = False,
@@ -169,17 +172,28 @@ def run_worker(
     """Work until `stop` is set or the process is asked to end, then return within 5 seconds.
 
     A model call that does not answer keeps its thread, so a program must then end itself with
-    `os._exit`. Raises `WorkerRunning` if the data folder has a worker.
+    `os._exit`. Raises `WorkerRunning` if the data folder has a worker. Without a `detector` of
+    personal data it loads the real one, which takes seconds, and raises `DetectorFailed` before
+    it has touched the data folder if there is none.
     """
     if record and (recordings is None or settings.model_mode != "live"):
         raise ValueError("to record, a worker needs a folder of recordings and live models")
     stop = stop or threading.Event()
+    if detector is None:
+        # Before the lock, which tells the supervisor that the worker has started.
+        with _stop_on_signals(stop):
+            detector = load_detector()
+        if stop.is_set():
+            return
     with _only_worker(settings), _stop_on_signals(stop):
         engine = store.make_engine(settings.app_db_path)
         store.init_db(engine)
         telemetry = start_telemetry(settings)
         # DBOS and the libraries put their spans on the global provider.
         trace.set_tracer_provider(telemetry.provider)
+        work = WorkQueue(settings, engine)
+        # Before anything is sent and before DBOS goes on with what it has.
+        stop_old_work(engine, telemetry.engine, work)
         sender = make_sender(settings, telemetry.engine)
         if sender is not None:
             sender.recover()
@@ -198,9 +212,9 @@ def run_worker(
             models,
             telemetry,
             cases=load_served() if cases is None else cases,
+            detector=detector,
             retry_seconds=retry_seconds,
         )
-        work = WorkQueue(settings, engine)
         try:
             with _sending(sender, send_seconds, stop):
                 _launch(settings, workflows)

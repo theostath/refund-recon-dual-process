@@ -692,7 +692,7 @@ class Tuned:
 
 def tune(session: Session, *, data_dir: Path = DATA_DIR) -> Tuned:
     """Choose all five thresholds from the full flow of the newest development evaluation."""
-    found = newest_evaluation(session, "development")
+    found = newest_evaluation(session, "development", only_reduced=True)
     runs: list[CaseRun] = []
     if found is not None:
         every = newest(read_case_runs(session, "development", found)).values()

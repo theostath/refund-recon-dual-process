@@ -20,7 +20,8 @@ def _seconds(text: str) -> float:
 
 def _worker(args: argparse.Namespace) -> int:
     """Run the worker, and end the process with it."""
-    from recon.worker import WorkerRunning, run_worker  # slow to import, and only needed here
+    from recon.privacy import DetectorFailed  # slow to import, and only needed here
+    from recon.worker import WorkerRunning, run_worker
 
     try:
         run_worker(
@@ -29,7 +30,7 @@ def _worker(args: argparse.Namespace) -> int:
             record=args.record,
             replay_delay_seconds=args.replay_delay,
         )
-    except (WorkerRunning, ValueError) as error:
+    except (WorkerRunning, DetectorFailed, ValueError) as error:
         print(f"recon: {error}", file=sys.stderr)
         return 1
     except (OSError, sa.exc.SQLAlchemyError) as error:

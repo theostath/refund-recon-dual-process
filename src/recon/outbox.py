@@ -12,7 +12,7 @@ import ssl
 import time
 import uuid
 from collections import defaultdict
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Collection, Mapping
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from decimal import Decimal
@@ -70,6 +70,45 @@ def _client(transport: httpx2.BaseTransport | None) -> httpx2.Client:
         context = truststore.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
         transport = httpx2.HTTPTransport(verify=context)
     return httpx2.Client(transport=transport, timeout=_TIMEOUT_SECONDS, follow_redirects=False)
+
+
+# Old spans
+
+
+def withhold(engine: sa.Engine, *, runs: Collection[str], evaluations: Collection[str]) -> None:
+    """Never send what may have a text from before the reduction of personal data.
+
+    A waiting span may go if it belongs to one of these runs. A model call without a run may go if
+    its workflow ID names one of these evaluations by manifest hash. Other spans without a run,
+    those of DBOS, have no text of a case.
+    """
+
+    def may_go(run_id: str | None, workflow_id: str | None, attempt_id: str | None) -> bool:
+        if run_id is not None:
+            return run_id in runs
+        parts = (workflow_id or "").split(":")
+        return attempt_id is None or any(part in evaluations for part in parts)
+
+    columns = span_table.c
+    query = (
+        sa.select(outbox_table.c.span, columns.run_id, columns.workflow_id, columns.attempt_id)
+        .join_from(outbox_table, span_table)
+        .where(outbox_table.c.state.in_(("pending", "sending")))
+    )
+    with store.write_session(engine) as session:
+        held = [
+            {"held": row.span}
+            for row in session.execute(query)
+            if not may_go(row.run_id, row.workflow_id, row.attempt_id)
+        ]
+        if held:
+            session.execute(
+                sa.update(outbox_table)
+                .where(outbox_table.c.span == sa.bindparam("held"))
+                .values(state="failed"),
+                held,
+                execution_options={"synchronize_session": False},
+            )
 
 
 # Sending

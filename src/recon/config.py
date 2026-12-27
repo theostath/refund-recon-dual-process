@@ -77,6 +77,8 @@ class RunSnapshot(_Part):
     system2: System2Settings
     prompt_version: str
     mode: ModelMode
+    # Missing in runs from before the reduction, which are not reduced.
+    reduce_personal_data: bool = False
 
 
 class Settings(BaseSettings):
@@ -133,6 +135,7 @@ class Settings(BaseSettings):
             system2=self.system2,
             prompt_version=self.prompt_version,
             mode=self.model_mode,
+            reduce_personal_data=True,
         )
 
 

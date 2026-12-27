@@ -8,7 +8,7 @@ import re
 import textwrap
 import unicodedata
 from collections import Counter
-from collections.abc import Iterator, Sequence
+from collections.abc import Iterator, Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any
 
@@ -27,6 +27,7 @@ from recon.domain import (
     decision_workflow_id,
 )
 from recon.facts import RefundCase
+from recon.privacy import restore
 from recon.router import first_choice
 from recon.telemetry import StoredSpan, open_store, read_spans
 from recon.workflows import APPLICATION, LEDGER_CRASH_POINT, MODEL_CRASH_POINTS, dbos_url
@@ -257,6 +258,11 @@ class Records:
             raise store.NotFound(f"no case {case_id}")
         return found[0]
 
+    def names(self, told: Told) -> dict[str, str]:
+        """What the placeholders of a case stand for."""
+        with store.read_session(self._app) as session:
+            return store.load_names(session, run_id=told.run_id, case_id=told.case_id)
+
     def attempts(self, told: Told) -> list[dict[str, Any]]:
         """The calls that were tried for a case, oldest first."""
         return self.rows(store.attempts, run_id=told.run_id, case_id=told.case_id)
@@ -409,8 +415,8 @@ def _candidate(row: dict[str, Any], candidate_id: str | None) -> Candidate | Non
     return next((one for one in found if one.id == candidate_id), None)
 
 
-def tell_proposal(row: dict[str, Any], item: dict[str, Any]) -> bool:
-    """What a person is asked to approve; says whether there is anything."""
+def tell_proposal(row: dict[str, Any], item: dict[str, Any], names: Mapping[str, str]) -> bool:
+    """What a person is asked to approve, with the names back; says whether there is anything."""
     candidate = _candidate(row, item["proposed_candidate_id"])
     if candidate is None:
         return False
@@ -423,7 +429,8 @@ def tell_proposal(row: dict[str, Any], item: dict[str, Any]) -> bool:
     if item["proposal"] is not None:
         proposal = Proposal.model_validate(item["proposal"])
         if proposal.candidate_id == candidate.id:
-            tell("Explanation", f'"{_cut(plain(proposal.explanation), _EXPLANATION_CHARS)}"')
+            explanation = plain(restore(proposal.explanation, names))
+            tell("Explanation", f'"{_cut(explanation, _EXPLANATION_CHARS)}"')
     return True
 
 

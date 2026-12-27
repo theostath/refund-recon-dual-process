@@ -86,9 +86,11 @@ _ASK_SECONDS = 10
 _FORCE_SECONDS = 5
 
 # The pipe on its standard input closes when the demo ends, in whatever way, and then the worker
-# ends itself. The modules come first, because loading one can block while the pipe is being read.
+# ends itself. The modules come first, because loading one can block while the pipe is being read;
+# spaCy, which the worker loads only when it runs, would then hang for ever on Windows.
 _WORKER_PROGRAM = """
 import os, sys, threading
+import spacy
 import recon.worker
 from recon.cli import main
 def end_with_the_demo():
@@ -489,7 +491,7 @@ class _Demo:
             tell_calls(self._records, told, told.kill)
         if row["state"] == "in_review":
             item = self._newest_item(told)
-            if not tell_proposal(row, item):
+            if not tell_proposal(row, item, self._records.names(told)):
                 self._leave(told, row, item, "has no proposal")
                 return told
             self._decide(item["id"])

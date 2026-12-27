@@ -69,6 +69,8 @@ def _check_options(parser: argparse.ArgumentParser, args: argparse.Namespace) ->
         parser.error("--live needs --max-usd, the most that this command may spend")
     if args.action not in ("report", "quality") and (args.json or args.out is not None):
         parser.error("--json and --out go with `report` and `quality` only")
+    if args.no_reduction and (args.split == "test" or args.action not in ("run", "estimate")):
+        parser.error("--no-reduction is only for running or estimating the development split")
     if args.split == "test":
         for name in ("cases", "model", "effort"):
             if getattr(args, name) is not None:
@@ -94,7 +96,9 @@ def _snapshot(args: argparse.Namespace, settings: Settings) -> RunSnapshot:
     from recon.evaluation_base import EvaluationError
     from recon.models import InvalidCall, choose_system2
 
-    snapshot = settings.snapshot().model_copy(update={"mode": "live"})
+    snapshot = settings.snapshot().model_copy(
+        update={"mode": "live", "reduce_personal_data": not args.no_reduction}
+    )
     try:
         return choose_system2(snapshot, args.model or snapshot.system2.model, args.effort)
     except InvalidCall as error:
@@ -224,7 +228,9 @@ def _freeze(args: argparse.Namespace, settings: Settings) -> int:
     snapshot = _snapshot(args, settings)
     score: tuple[int, int] | None = None
     with reading(evaluation_settings(settings).app_db_path) as session:
-        newest = None if session is None else newest_evaluation(session, "development")
+        newest = None
+        if session is not None:
+            newest = newest_evaluation(session, "development", only_reduced=True)
         if session is not None and newest is not None:
             score = evaluate.notes_only_score(session, manifest_hash=newest, data_dir=args.data)
     if score is None:
@@ -327,8 +333,9 @@ def _say(text: str) -> None:
 def _explain(error: Exception) -> int:
     """Say in one line what went wrong, without a value or a path, and give the exit code."""
     from recon.evaluation_base import EvaluationError
+    from recon.privacy import DetectorFailed
 
-    if isinstance(error, EvaluationError):
+    if isinstance(error, EvaluationError | DetectorFailed):
         _say(str(error))
     elif isinstance(error, ValidationError):
         _say("the data or a saved result is damaged")
@@ -393,6 +400,11 @@ def register(subparsers: "argparse._SubParsersAction[argparse.ArgumentParser]") 
     )
     parser.add_argument("--model", metavar="NAME", help="another System 2 model, in development")
     parser.add_argument("--effort", metavar="LEVEL", help="low or high, in development")
+    parser.add_argument(
+        "--no-reduction",
+        action="store_true",
+        help="leave names and other personal data in what the models see, in development only",
+    )
     parser.add_argument(
         "--live", action="store_true", help="ask the real models, which needs keys and costs money"
     )

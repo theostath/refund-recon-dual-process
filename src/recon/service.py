@@ -171,6 +171,8 @@ class Service:
         """Start cases for the evaluation, all or none, in a book that the caller opened."""
         if arm not in get_args(Arm):
             raise ValueError(f"unknown arm: {arm!r}")
+        if not snapshot.reduce_personal_data and split != "development":
+            raise ValueError("only an evaluation of the development split can leave names in")
         self._require_known(case_ids)
         with store.write_session(self._engine) as session:
             started = store.create_run(

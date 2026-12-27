@@ -37,6 +37,8 @@ from recon.domain import (
 
 BUSY_TIMEOUT_MS = 30_000
 
+EVALUATION_START = "evaluation.start"  # the audited action that begins an evaluation
+
 RunKind = Literal["full", "outside", "evaluation"]
 Unavailable = Literal["open", "posted"]
 
@@ -184,6 +186,18 @@ sa.Index(
     cases.c.case_id,
     unique=True,
     sqlite_where=sa.text(f"state NOT IN ({', '.join(map(repr, sorted(FINAL_STATES)))})"),
+)
+
+# What the models see of a case, and what each placeholder in it stands for. `names` is for people
+# only: it never goes into a span, a log, an outside answer or a DBOS step.
+reductions = sa.Table(
+    "reductions",
+    metadata,
+    _text("run_id", primary_key=True),
+    _text("case_id", primary_key=True),
+    _json("reduced_case", nullable=False),
+    _json("names", nullable=False),
+    _integer("created_at"),
 )
 
 review_items = sa.Table(
@@ -706,6 +720,78 @@ def load_snapshot(session: Session, *, run_id: str) -> RunSnapshot:
     if saved is None:
         raise NotFound(f"no run {run_id}")
     return RunSnapshot.model_validate(saved)
+
+
+# Personal data
+
+
+def _may_be_shown(run: sa.RowMapping) -> bool:
+    """Whether models and telemetry may get the texts of a run.
+
+    They may if the run reduces them. A run that says it does not has to be an evaluation of the
+    development split, and one that says nothing is from before the reduction.
+    """
+    reduces = run["snapshot"].get("reduce_personal_data")
+    if reduces is False:
+        return bool(run["kind"] == "evaluation" and run["split"] == "development")
+    return reduces is True
+
+
+def runs_to_show(session: Session, *, run_id: str | None = None) -> set[str]:
+    """The runs whose texts models and telemetry may get, of all runs or of this one."""
+    query = sa.select(runs.c.id, runs.c.kind, runs.c.split, runs.c.snapshot)
+    if run_id is not None:
+        query = query.where(runs.c.id == run_id)
+    return {str(run["id"]) for run in session.execute(query).mappings() if _may_be_shown(run)}
+
+
+def reduced_evaluations(session: Session) -> set[str]:
+    """The manifest hashes of the evaluations whose calls without a run have only reduced texts.
+
+    An evaluation from before the reduction did not audit whether it reduces.
+    """
+    query = sa.select(audit.c.target, audit.c.detail).where(audit.c.action == EVALUATION_START)
+    return {
+        str(row.target)
+        for row in session.execute(query)
+        if "reduce_personal_data" in (row.detail or {})
+    }
+
+
+def save_reduction(
+    session: Session,
+    *,
+    run_id: str,
+    case_id: str,
+    reduced_case: Mapping[str, Any],
+    names: Mapping[str, str],
+) -> None:
+    """Keep what the models see of a case, and what its placeholders stand for."""
+    session.execute(
+        sa.insert(reductions).values(
+            run_id=run_id,
+            case_id=case_id,
+            reduced_case=dict(reduced_case),
+            names=dict(names),
+            created_at=_now(),
+        )
+    )
+
+
+def load_names(session: Session, *, run_id: str, case_id: str) -> dict[str, str]:
+    """What the placeholders of a case stand for, to show it to a person who is signed in."""
+    query = sa.select(reductions.c.names).where(
+        reductions.c.run_id == run_id, reductions.c.case_id == case_id
+    )
+    return dict(session.scalar(query) or {})
+
+
+def open_cases(session: Session) -> list[tuple[str, str]]:
+    """Run and case of each case that a worker would go on with."""
+    query = sa.select(cases.c.run_id, cases.c.case_id).where(
+        cases.c.state.in_(("queued", "investigating"))
+    )
+    return [(str(row.run_id), str(row.case_id)) for row in session.execute(query)]
 
 
 # Investigation

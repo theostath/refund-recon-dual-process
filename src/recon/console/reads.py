@@ -21,6 +21,7 @@ from recon.demo_report import problem_text
 from recon.domain import Facts, S1Result, case_workflow_id, decision_workflow_id
 from recon.facts import RefundCase
 from recon.permissions import PermissionDenied, require, require_decision
+from recon.privacy import restore
 from recon.router import first_choice
 from recon.workflows import APPLICATION, dbos_url
 
@@ -308,6 +309,17 @@ def list_cases(session: Session, *, actor: str, run_id: str | None, waiting: boo
 # One case
 
 
+def _with_names(value: Any, names: Mapping[str, str]) -> Any:  # noqa: ANN401 - saved JSON
+    """A saved value with the names back in each of its texts, for people who are signed in."""
+    if isinstance(value, str):
+        return restore(value, names)
+    if isinstance(value, dict):
+        return {key: _with_names(item, names) for key, item in value.items()}
+    if isinstance(value, list):
+        return [_with_names(item, names) for item in value]
+    return value
+
+
 def read_case(
     session: Session, *, actor: str, run_id: str, case_id: str, refund_case: RefundCase | None
 ) -> Json:
@@ -352,6 +364,8 @@ def read_case(
     names = _names(session, deciders + ([] if entry is None else [entry["decided_by"]]))
     open_item = next((item["id"] for item in reviews if item["status"] == "open"), None)
     traceparent: str | None = row["traceparent"]
+    check = _check(session, row["check_result"], row["proposal"], attempts)
+    placeholders = store.load_names(session, run_id=run_id, case_id=case_id)
     return {
         "run": _run(session, run_id),
         "case": _case_rows(session, *this)[0],
@@ -359,8 +373,8 @@ def read_case(
         "facts": row["facts"],
         "thresholds": store.load_snapshot(session, run_id=run_id).thresholds.model_dump(),
         "system1": _system1(row["facts"], row["s1_result"]),
-        "proposal": row["proposal"],
-        "check": _check(session, row["check_result"], row["proposal"], attempts),
+        "proposal": _with_names(row["proposal"], placeholders),
+        "check": _with_names(check, placeholders),
         "guardrails": [dict(event) for event in session.execute(events).mappings()],
         "attempts": [{name: attempt[name] for name in _ATTEMPT_FIELDS} for attempt in attempts],
         "reviews": [_review(item, decisions.get(item["id"]), names) for item in reviews],

@@ -47,7 +47,8 @@ from recon.evaluation_base import (
 )
 from recon.facts import RefundCase
 from recon.generate import load_cases
-from recon.models import Call, ModelError, ProviderPaused
+from recon.models import Call, ModelAccess, ModelError, ProviderPaused
+from recon.privacy import Detector, Reduced, load_detector, reduce_case
 from recon.service import Service
 from recon.telemetry import start_telemetry
 from recon.worker import (
@@ -208,6 +209,8 @@ def approve(request: Request, settings: Settings) -> Offer:
             f"--live needs a usable {' and '.join(missing)}, in the environment or in .env"
         )
     if request.split == "test":
+        if not request.snapshot.reduce_personal_data:
+            raise EvaluationError("the test split never runs with personal data left in the texts")
         _check_manifest(request)
     if {case.id for case in request.split_cases} - truth_of(request.split, request.data_dir).keys():
         raise EvaluationError("the data does not say what is true of every case")
@@ -246,9 +249,11 @@ def run_live(request: Request, settings: Settings, *, say: Callable[[str], None]
     """Do what is left of an evaluation, in this process, and score what has ended.
 
     Ctrl+C stops it within seconds. A model call that does not answer keeps its thread, so the
-    program must then end itself with `os._exit`.
+    program must then end itself with `os._exit`. Raises `DetectorFailed` before anything is asked
+    if personal data cannot be found.
     """
     approve(request, settings)
+    detector = load_detector()
     ours = evaluation_settings(settings)
     try:
         if running_worker(ours) is not None:  # before the lock below makes its file
@@ -259,13 +264,17 @@ def run_live(request: Request, settings: Settings, *, say: Callable[[str], None]
             if running_worker(ours) is not None:
                 raise WorkerRunning
             # Again, since another command may have ended just now.
-            return _run(request, ours, approve(request, settings), say)
+            return _run(request, ours, approve(request, settings), detector, say)
     except WorkerRunning:
         raise EvaluationError("another evaluation or worker is running on this folder") from None
 
 
 def _run(
-    request: Request, settings: Settings, approved: Offer, say: Callable[[str], None]
+    request: Request,
+    settings: Settings,
+    approved: Offer,
+    detector: Detector,
+    say: Callable[[str], None],
 ) -> Ended:
     """Start what is left, wait for it, and score it; `settings` have the evaluation's folder."""
     # The worker counts what is in its own database only.
@@ -285,9 +294,9 @@ def _run(
             _start_runs(request, service, engine, approved.left, stop)
             if approved.left.baseline and not stop.is_set():
                 say(f"Asking the baseline about {len(approved.left.baseline)} cases.")
-                _ask_baseline(request, settings, engine, approved.left.baseline, stop)
+                _ask_baseline(request, settings, engine, detector, approved.left.baseline, stop)
             if _count_open(engine) and not stop.is_set():
-                _work(request, settings, engine, stop, say)
+                _work(request, settings, engine, detector, stop, say)
             interrupted = stop.is_set()
             with store.read_session(engine) as session:
                 ended = Ended(_left(request, session), interrupted)
@@ -329,6 +338,8 @@ def _begin(request: Request, engine: sa.Engine) -> None:
                 "repeats": request.repeats,
                 "cases": len(request.cases),
                 "max_nusd": request.max_nusd,
+                # Also tells a later worker that the baseline of this evaluation got no names.
+                "reduce_personal_data": request.snapshot.reduce_personal_data,
             },
         )
         for run_id, case_id in session.execute(others).tuples().all():
@@ -355,14 +366,27 @@ def _start_runs(
         )
 
 
+def ask_notes_only(models: ModelAccess, call: Call, *, reduced: Reduced) -> None:
+    """Ask Jev about a case with the notes alone. The answer is saved with the attempt."""
+    models.ask_system1(
+        call,
+        state={"untrusted_notes": [note.text for note in reduced.case.notes]},
+        questions={"type": BASELINE_QUESTION},
+    )
+
+
 def _ask_baseline(
     request: Request,
     settings: Settings,
     engine: sa.Engine,
+    detector: Detector,
     case_ids: tuple[str, ...],
     stop: threading.Event,
 ) -> None:
-    """Ask Jev about each case with the notes alone. What fails is left for the next command."""
+    """Ask the baseline about each case, which is always reduced, whatever the snapshot says.
+
+    What fails is left for the next command.
+    """
     cases = {case.id: case for case in request.cases}
     limits = request.snapshot.limits
     down = threading.Event()  # one case used up its attempts, so the others would as well
@@ -374,15 +398,12 @@ def _ask_baseline(
             settings=request.snapshot,
             case_id=case.id,
         )
+        reduced = reduce_case(case, detector)
         for attempt in range(limits.model_attempts):
             if stop.is_set() or down.is_set():
                 return
             try:
-                models.ask_system1(
-                    call,
-                    state={"untrusted_notes": [note.text for note in case.notes]},
-                    questions={"type": BASELINE_QUESTION},
-                )
+                ask_notes_only(models, call, reduced=reduced)
             except ModelError as error:
                 if not error.retryable:
                     return
@@ -422,6 +443,7 @@ def _work(
     request: Request,
     settings: Settings,
     engine: sa.Engine,
+    detector: Detector,
     stop: threading.Event,
     say: Callable[[str], None],
 ) -> None:
@@ -432,7 +454,7 @@ def _work(
     def work() -> None:
         try:
             # All cases, because a worker goes on with whatever is open.
-            run_worker(settings, cases=request.split_cases, stop=ended)
+            run_worker(settings, detector=detector, cases=request.split_cases, stop=ended)
         except Exception as error:
             failures.append(error)
 

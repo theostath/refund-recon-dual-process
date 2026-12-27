@@ -11,7 +11,7 @@ import pickle
 import threading
 import time
 from collections.abc import Callable, Iterator, Mapping, Sequence
-from contextlib import contextmanager
+from contextlib import contextmanager, suppress
 from dataclasses import dataclass
 from functools import partial
 from pathlib import Path
@@ -49,7 +49,9 @@ from recon.models import (
     System2Answer,
     UnknownRequest,
 )
+from recon.outbox import withhold
 from recon.permissions import PermissionDenied, require_decision
+from recon.privacy import Detector, DetectorFailed, Reduced, reduce_case
 from recon.router import may_close, route
 from recon.system1 import assess
 from recon.system2 import Conversation, Outcome, advance, failed, next_step, perform, start
@@ -73,6 +75,9 @@ POSTING = "posting"  # the system that the ledger's crash point is saved with
 CRASH_EXIT_CODE = 70
 
 Arm = Literal["system1", "system2", "both"]
+_NOT_REDUCED = (
+    "this run was started without the reduction of personal data, so no model may see the case"
+)
 _PAUSE_MARGIN_SECONDS = 0.1  # so that a pause is over when it has been waited out
 
 _log = logging.getLogger(__name__)
@@ -155,6 +160,12 @@ class WorkQueue:
         except Exception as error:
             _log.warning("saved work was not queued yet (%s)", type(error).__name__)
 
+    def cancel(self, starts: Sequence[tuple[str, str]]) -> None:
+        """Cancel the workflows of these cases, as far as DBOS has them; for ever, and it raises."""
+        client = self._connected()
+        if client is not None and starts:
+            client.cancel_workflows([case_workflow_id(*start) for start in starts])
+
     def _connected(self) -> DBOSClient | None:
         """The client, or `None` while no worker has made the DBOS database."""
         with self._lock:
@@ -193,6 +204,46 @@ def _has_content(path: Path) -> bool:
         return path.stat().st_size > 0
     except FileNotFoundError:
         return False
+
+
+# Work from before the reduction of personal data
+
+
+def stop_old_work(engine: sa.Engine, telemetry: sa.Engine, work: WorkQueue) -> None:
+    """Give the open cases of old runs to a person, and never send their spans.
+
+    The saved steps and spans of these runs have names in them. Call this before the sender
+    recovers and before DBOS is launched, which would go on with those steps. An error must stop
+    the worker. Doing it again changes nothing more.
+    """
+    with store.read_session(engine) as session:
+        shown = store.runs_to_show(session)
+        evaluations = store.reduced_evaluations(session)
+        old = [start for start in store.open_cases(session) if start[0] not in shown]
+    withhold(telemetry, runs=shown, evaluations=evaluations)
+    work.cancel(old)  # first, so that a crash here leaves the cases open for the next start
+    for run_id, case_id in old:
+        with store.write_session(engine) as session:
+            try:
+                _give_to_person(session, run_id=run_id, case_id=case_id)
+            except store.StateConflict:
+                continue  # somebody has just cancelled it
+
+
+def _give_to_person(session: Session, *, run_id: str, case_id: str) -> None:
+    """Hand over an old case without the proposal that it may have had."""
+    if _case_row(session, run_id, case_id)["state"] == "queued":
+        store.start_investigating(session, run_id=run_id, case_id=case_id, actor=WORKER)
+    store.send_to_review(
+        session,
+        run_id=run_id,
+        case_id=case_id,
+        cause="workflow_error",
+        reasons=_case_row(session, run_id, case_id)["reasons"] or (),
+        proposed_candidate_id=None,
+        actor=WORKER,
+    )
+    _set_case(session, run_id, case_id, proposal=None, check_result=None, error=_NOT_REDUCED)
 
 
 # Crash points
@@ -354,7 +405,10 @@ class _Job:
 
 @dataclass(frozen=True)
 class _Examined:
-    """The case with cleaned notes, its facts, and why no model may see it, if so."""
+    """The case as the models see it, its facts, and why no model may see it, if so.
+
+    DBOS saves this, so it must not have the names that the placeholders stand for.
+    """
 
     case: RefundCase
     facts: Facts
@@ -433,6 +487,7 @@ class Workflows:
         telemetry: Telemetry,
         *,
         cases: Sequence[RefundCase],
+        detector: Detector,
         retry_seconds: float,
     ) -> None:
         """Keep the parts; `register` makes them known to DBOS."""
@@ -441,6 +496,7 @@ class Workflows:
         self._models = models
         self._telemetry = telemetry
         self._cases = {case.id: case for case in cases}
+        self._detector = detector
         self._retry_seconds = retry_seconds
         self._stopping = False
         self._running = 0
@@ -584,14 +640,24 @@ class Workflows:
             )
 
     def _examine(self, session: Session, *, job: _Job) -> _Examined:
-        """Clean and count the notes, compute the facts, and close a clear match."""
+        """Reduce the case, compute the facts, and close a clear match.
+
+        This is where a case enters the pipeline: no text of it goes on before the reduction.
+        """
         case = self._cases.get(job.case_id)
         if case is None:
             raise store.NotFound(f"this worker does not have {job.case_id}")
-        checked = check_input(case, limits=job.snapshot.limits)
-        facts = compute_facts(checked.case)
         run_id, case_id = job.run_id, job.case_id
+        if not store.runs_to_show(session, run_id=run_id):
+            raise StepError(_NOT_REDUCED)
+        # The limits are for what was written; placeholders can be longer.
+        checked = check_input(case, limits=job.snapshot.limits)
+        reduced = Reduced(checked.case, {})
+        if job.snapshot.reduce_personal_data:
+            reduced = _reduce(case, self._detector)
+        facts = compute_facts(reduced.case)
         store.save_findings(session, run_id=run_id, case_id=case_id, facts=facts)
+        _save_reduction(session, job, reduced)
         if facts.clear_match:
             store.close_without_person(
                 session,
@@ -603,7 +669,7 @@ class Workflows:
             )
         else:
             _save_events(session, job, checked.events)
-        return _Examined(checked.case, facts, checked.cause)
+        return _Examined(reduced.case, facts, checked.cause)
 
     def _ask_system2(
         self,
@@ -833,6 +899,33 @@ def _set_case(session: Session, run_id: str, case_id: str, **values: object) -> 
         .where(columns.run_id == run_id, columns.case_id == case_id)
         .values(values)
     )
+
+
+def _reduce(case: RefundCase, detector: Detector) -> Reduced:
+    """Reduce a case. Whatever goes wrong is `DetectorFailed`, as any other error can quote it."""
+    reduced: Reduced | None = None
+    with suppress(Exception):
+        reduced = reduce_case(case, detector)
+    if reduced is None:  # raised out here, so that the error has no context
+        raise DetectorFailed
+    return reduced
+
+
+def _save_reduction(session: Session, job: _Job, reduced: Reduced) -> None:
+    """Save the reduced case and the names, without an error that has the names in it."""
+    problem: str | None = None
+    try:
+        store.save_reduction(
+            session,
+            run_id=job.run_id,
+            case_id=job.case_id,
+            reduced_case=reduced.case.model_dump(mode="json"),
+            names=reduced.names,
+        )
+    except Exception as error:
+        problem = type(error).__name__
+    if problem is not None:  # DBOS saves errors, and those of SQLAlchemy keep the row's values
+        raise StepError(f"the reduced case could not be saved ({problem})")
 
 
 def _require_investigating(session: Session, job: _Job) -> None:

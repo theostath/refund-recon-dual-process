@@ -16,6 +16,7 @@ from contextlib import contextmanager
 from dataclasses import dataclass
 from decimal import Decimal
 from fractions import Fraction
+from importlib.metadata import PackageNotFoundError, version
 from pathlib import Path
 from typing import Any, Literal, get_args
 
@@ -36,7 +37,7 @@ ARMS: tuple[Arm, ...] = get_args(Arm)
 LABELS: tuple[Label, ...] = get_args(Label)
 REPEATS = 3  # the rule needs three runs of each case
 BASELINE = "baseline"  # what the third baseline is called among the arms, and its purpose
-START = "evaluation.start"
+START = store.EVALUATION_START
 DOLLAR = 1_000_000_000  # in nano-dollars
 DEVELOPMENT_NUSD = 2 * DOLLAR
 
@@ -51,6 +52,8 @@ _ABSTAINED = frozenset(
         "input_limit",
     }
 )
+_PACKAGES = ("spacy", "en_core_web_lg")  # they decide what becomes a placeholder
+_LOCK_FILE = DATA_DIR.parent / "uv.lock"
 _PROMPTS = ("check.py", "guardrails.py", "system1.py", "system2.py")
 # Changes nothing about a proposal or how it is counted. A new file is frozen until it is named.
 _NOT_FROZEN_FOLDERS = frozenset({"cli", "console", "interfaces"})
@@ -197,12 +200,20 @@ def newest(case_runs: list[CaseRun]) -> dict[Key, CaseRun]:
     return {run.key: run for run in case_runs}
 
 
-def newest_evaluation(session: Session, split: SplitName) -> str | None:
-    """The manifest hash of the evaluation of the split whose run is the newest."""
+def newest_evaluation(
+    session: Session, split: SplitName, *, only_reduced: bool = False
+) -> str | None:
+    """The manifest hash of the evaluation of the split whose run is the newest.
+
+    With `only_reduced`, one whose models saw no personal data.
+    """
     columns = store.runs.c
+    chosen = [_of_split(split, None), columns.manifest_hash.is_not(None)]
+    if only_reduced:
+        chosen.append(columns.snapshot["reduce_personal_data"].as_boolean().is_(True))
     query = (
         sa.select(columns.manifest_hash)
-        .where(_of_split(split, None), columns.manifest_hash.is_not(None))
+        .where(*chosen)
         .order_by(columns.created_at.desc(), sa.text("runs.rowid DESC"))
         .limit(1)
     )
@@ -452,16 +463,33 @@ def data_hashes(data_dir: Path) -> dict[str, str]:
     return {name: _digest(data[name]) for name in sorted(data)}
 
 
+def _installed(package: str) -> str | None:
+    """The version of a package, or `None` without it: then a live run says what is wrong."""
+    try:
+        return version(package)
+    except PackageNotFoundError:
+        return None
+
+
 def build_manifest(
-    snapshot: RunSnapshot, *, data_dir: Path = DATA_DIR, source_dir: Path = Path(__file__).parent
+    snapshot: RunSnapshot,
+    *,
+    data_dir: Path = DATA_DIR,
+    source_dir: Path = Path(__file__).parent,
+    lock_file: Path = _LOCK_FILE,
 ) -> dict[str, Any]:
-    """The settings, and the hash of every file that decides a result."""
-    sources = {path.relative_to(source_dir).as_posix(): path for path in source_dir.rglob("*.py")}
+    """The settings, and the hash of every file and the packages that decide a result."""
+    paths = {path.relative_to(source_dir).as_posix(): path for path in source_dir.rglob("*.py")}
+    sources: dict[str, str | None] = {
+        name: _digest(paths[name]) for name in sorted(paths) if _is_frozen(name)
+    }
+    sources[lock_file.name] = _digest(lock_file)
+    sources |= {package: _installed(package) for package in _PACKAGES}
     return {
         "version": 1,
         "snapshot": snapshot.model_dump(mode="json"),
         "prompts": {name: _digest(source_dir / name) for name in _PROMPTS},
-        "sources": {name: _digest(sources[name]) for name in sorted(sources) if _is_frozen(name)},
+        "sources": sources,
         "data": data_hashes(data_dir),
     }
 
