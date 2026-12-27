@@ -32,3 +32,23 @@ J1: privacy and security. J2: measurement. J3: architecture and buildability.
 | 25 | Minor | J2 | 30 pairs show only a large loss | D-12 |
 | 26 | Minor | J2 | AC-P1 could not fail | AC-P1 |
 | 27 | Minor | J2 | The manifest lacks the language model | D-25 |
+| 28 | Blocker | J3 | Names stay in the checkpoint, and a new step breaks workflows in flight | D-1: inside the existing transaction; D-23 |
+| 29 | Blocker | J3 | AC-P1 has no labels in the repo | P1 commits them for development. The figure for the test texts is dropped |
+| 30 | Major | J3 | Order of clean, reduce and count | D-1. It counts before the reduction, not after as J3 proposed, so that placeholders cannot push a case over a limit |
+| 31 | Major | J3 | Tokens with digits, IDs and form letters are taken for names | D-2, and the list under P1 |
+| 32 | Major | J3 | The wheel's URL does not build | P1 |
+| 33 | Major | J3 | Loading after the lock reports a start that then fails | D-8 |
+| 34 | Major | J3 | Console and demo restore too little | D-9 |
+| 35 | Major | J3 | Judge calls enter the costs | D-19 |
+| 36 | Major | J3 | The report cannot know what was shown | D-9, D-18: table `reductions` |
+| 37 | Major | J3 | `tune` and `freeze` would take the run of D-12 | D-12 after the test split; D-26 |
+| 38 | Major | J3 | Tasks overlap | P4 after P2 and P3; recordings in P5 |
+| 39 | Minor | J3 | The manifest lacks `uv.lock` | D-25 |
+| 40 | Minor | J3 | The new field should default to on | Overridden: missing means off, as J1 asked, since an old run was not reduced |
+| 41 | Minor | J3 | Wrong line for `_ask_baseline` | Corrected |
+| 42 | Minor | J3 | `finished_at` includes the wait for the database | D-13 |
+| 43 | Minor | J3 | Does the baseline save a mapping? | D-9: no |
+| 44 | Note | J3 | The judge, GPT and Sonnet could be cut | Overridden: the originator asked for both checks. Sonnet runs only if money is left |
+
+Stage 3 closed on 2026-12-27: every finding is fixed in the spec or overridden above. Not proven by
+experiment: the cancelling of old workflows (D-23), and spaCy's output on Linux. P2 and CI test them.

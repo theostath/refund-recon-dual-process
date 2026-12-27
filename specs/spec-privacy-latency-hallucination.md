@@ -1,6 +1,6 @@
 # Spec: personal data, latency and hallucinations
 
-Intent: `specs/intent-privacy-latency-hallucination.md` · Status: v3, judged by two of three · 2026-12-27
+Intent: `specs/intent-privacy-latency-hallucination.md` · Status: v4, judged · 2026-12-27
 Extends `specs/contract-refund-reconciliation.md` (sections 3, 5, 8, 10) and T15.
 
 ## Ask
@@ -25,7 +25,7 @@ Read on 2026-12-27.
   check (`src/recon/check.py`, `evidence`). Reference texts reach System 2 through `run_tool`
   (`src/recon/system2.py:369`), after the screen by Jev (`:372`).
 - The notes-only baseline of the evaluation asks Jev outside that path
-  (`src/recon/evaluation_live.py:334`, `_ask_baseline`).
+  (`src/recon/evaluation_live.py:357`, `_ask_baseline`).
 - Prompts and answers go to the local telemetry and to Langfuse (`src/recon/telemetry.py:630`).
 - Each attempt saves `started_at` and `finished_at` in milliseconds (`src/recon/models.py:662`, `:677`).
   No figure is made from them.
@@ -56,30 +56,30 @@ Read on 2026-12-27.
 
 | # | Decision | Rejected | Why |
 |---|---|---|---|
-| D-1 | One reduction for the whole case, inside `_examine`, in this order: `check_input` on the original, so that placeholders never push a case over a limit; `clean_text` and NFKC on notes **and reference texts**; then the replacement. Nothing changes a text afterwards, and only the reduced case leaves `_examine`, as its saved step does. `start` no longer compares with `check_input` | In each prompt builder or in `ModelAccess`; a step of its own | One place cannot be forgotten by a new prompt. Cleaning later would join a split name again |
-| D-2 | Names: spaCy `en_core_web_lg`, words of `PERSON` entities and capitalised proper nouns. Never a name: a word of a fixed list (roles, relations, weekdays, months, numbers, words of this trade such as refund, form, receipt, bank), a possessive `'s`, or a single letter, unless it is an initial beside a name | Presidio, GLiNER, an outside model | The best measured. Presidio wraps the same spaCy model, GLiNER brings PyTorch, an outside model would get the names |
+| D-1 | One reduction for the whole case, inside the existing `examine` transaction and no new DBOS step, in this order: `check_input` on the original, so that placeholders never push a case over a limit; `clean_text` and NFKC on notes **and reference texts**; then the replacement. Nothing changes a text afterwards. `_examine` returns only the reduced case. `start` no longer compares with `check_input` | In each prompt builder or in `ModelAccess`; a step of its own | One place cannot be forgotten by a new prompt. Cleaning later would join a split name again. A new step would break the replay of workflows in flight |
+| D-2 | Names: spaCy `en_core_web_lg`, words of `PERSON` entities and capitalised proper nouns. Never a name: a word with a digit, an ID of the case, a possessive `'s`, a word of the fixed list under P1, or a single letter, unless it is an initial directly before a name | Presidio, GLiNER, an outside model | The best measured. Presidio wraps the same spaCy model, GLiNER brings PyTorch, an outside model would get the names. "Form R" is evidence |
 | D-3 | IBANs (checksum), cards (Luhn, a card's first digits), emails and phones by pattern. All matches are found on the one cleaned text, the longest wins where they overlap, and everything is replaced in one pass | Leave them; one pass for each kind | Real notes have them. Later passes would find names in `EMAIL_1`, and a phone inside a card |
 | D-4 | Placeholders `PERSON_1`, `EMAIL_1`, `PHONE_1`, `CARD_1`, `IBAN_1`, numbered by first appearance in the case: notes in order, then records in the order they are shown | One `[NAME]` for all; made-up names | "The second refund is the companion's" needs two people to stay two. A made-up name could be read as fact |
 | D-5 | Neighbouring name words are one name, not across the end of a sentence. A first name, a last name or an initial with a last name gets the number of the full name in the case if exactly one fits, else its own. Words of a full name are also replaced where the detector missed them, as whole words; in lower case only if the tagger does not see a verb, pronoun or other function word there | Match only what the detector marks; replace in any case of letters | "J. Petrakis" is Jonas Petrakis. "He will mark the form" is not Will Mark, and "the second refund" must survive a caller named Second Refund |
 | D-6 | Text that looks like a placeholder, in any case, width or spacing, becomes `[placeholder]`, unless it is the start of a card or phone number | Leave it | A note could pose as another person of the case |
 | D-7 | IDs, amounts, dates and gendered words stay | Remove them | A case cannot be solved without them. IDs are random and name nobody. The README says that the result is reduced, not anonymous |
-| D-8 | Any failure of the detector becomes one error with a fixed text and no cause, then a `workflow_error` with a person and no model call. The worker loads the model at start and refuses to start without it, and so does the evaluation before it asks anything | Send the text as it is; keep the error's text | The constraint of the intent. An error's text can hold the note |
-| D-9 | A new table `pseudonyms` keeps what each placeholder stands for, written in the transaction of `_examine`. The console puts names back into every text of a proposal and its check (explanation, `statement`, failed claims), by whole token, for people who are signed in. No span, log, outside answer or DBOS step has the mapping | Compute it again in the console | The console would need the model. A new table needs no migration |
+| D-8 | Any failure of the detector becomes one error with a fixed text and no cause, then a `workflow_error` with a person and no model call. The worker loads the model **before it takes its lock**, and refuses to start without it; so does the evaluation before it asks anything. `run_worker` takes a detector as an argument. One text at a time is given to it, under a lock | Send the text as it is; keep the error's text; load after the lock | The constraint of the intent. An error's text can hold the note. The supervisor reports a start once the lock is held. Loading takes about 3.5 s and 680 MB |
+| D-9 | A new table `reductions` keeps, for each run and case, the reduced case and what each placeholder stands for, written in the `examine` transaction. One function, `restore`, puts names back by whole token. The console uses it on every text of a proposal and its check (explanation, `statement`, claims, failed claims) for people who are signed in, and the demo does in its terminal. No span, log, outside answer or DBOS step has the mapping. The baseline has no run, and saves none | Compute it again in the console | The console would need the model. The reduced case is the evidence that D-18 and D-19 compare with. A new table needs no migration |
 | D-10 | Both systems' prompts say what a placeholder is, and that it is no evidence | Say nothing | Models could take `PERSON_1` for a data error |
-| D-11 | `reduce_personal_data` is in the run's snapshot, true for every new run, and missing means false. Only a development evaluation can turn it off, by an option of its command | A setting of the environment | A resumed case must not change its mind |
-| D-12 | One comparison on development, after tuning: the same 30 exceptions, arm `both`, one repeat, with and without the reduction, case by case. The reduction stays on whatever it shows, and a loss is reported | Skip it; all cases three times; switch it off after a loss | Privacy goes first (G-2). 30 pairs show only a large loss, of about 20 points, and the report says so |
+| D-11 | `reduce_personal_data` is in the run's snapshot: false where it is missing, true in every new run. Only a development evaluation can turn it off, by an option of its command | A setting of the environment; a default of true | A resumed case must not change its mind, and an old run was not reduced |
+| D-12 | One comparison on development, **after the test split**: the same 30 exceptions, arm `both`, one repeat, with and without the reduction, case by case. The reduction stays on whatever it shows, and a loss is reported | Skip it; all cases three times; switch it off after a loss; run it before the freeze | Privacy goes first (G-2). 30 pairs show only a large loss, of about 20 points, and the report says so. `tune` and `freeze` take the newest development evaluation, and must not take this one |
 | D-13 | Latency of a **call**: a monotonic clock around the request itself, saved in a new table `call_times`, by model and purpose. A call that ended at the 60 s limit ranks as 60 s or more in the same percentiles. Other failures are counted beside them | `finished_at - started_at`; leave timeouts out | The saved times include our own database. Without timeouts, p99 looks best when the provider is worst |
 | D-14 | Latency of a **case**: the sum of its calls, retries included; no pauses between them, no waits in line or for a person | Wall time | Waits depend on the load that the evaluation makes itself |
 | D-15 | Nearest rank. p95 needs 20 calls and p99 needs 100, else `null` and "too few". With 59 and 299 calls an upper bound at 95% confidence is given too (the order statistic), else "no upper bound". Always shown: p50, the slowest, the number of calls, of different cases, and how many ran at once | Always print a number | The slowest of 100 calls is below the true p99 in 37% of samples |
 | D-16 | Calls: Jev and Haiku from the evaluation, Mistral to 100 calls, GPT about 30, and Sonnet from the 20 cases that section 10 of the contract already plans | 100 for each; a separate Sonnet run | Development has $2 |
 | D-17 | A **hallucination** is a statement that the evidence shown to the agent does not support. It is not the same as a wrong choice, and a right choice can have one | Count wrong answers | They have different causes, and the labels already count wrong answers |
-| D-18 | Counted by code, for the first and the final output of System 2: claims refused by code; candidates not listed; tool calls for IDs outside the case; and amounts, dates, day counts, IDs and placeholders in the explanation that were not shown. Forms such as "15 Feb", "€91" and "€1,234.50" are read. An amount passes if it is shown, or is the sum or difference of up to three that are | Ask a model for these | Code can decide them, and free. Blind spot, said in the report: a shown amount tied to the wrong record passes |
-| D-19 | Judged by Jev, after the runs and in the evaluation only: each sentence of the **first** explanations, "supported, not supported, or no factual statement", one request a proposal with purpose `judge`. It has no run ID, counts to the split of its case, and is in no cost or latency of an arm. Arms are compared by D-18 only | Judge final outputs and compare arms by it | About $0.0002 a case. Jev's check has already filtered the final outputs of `both`, so a comparison would be circular |
+| D-18 | Counted by code, for the first and the final output of System 2: claims refused by code; candidates not listed; tool calls for IDs outside the case; and amounts, dates, day counts, IDs and placeholders in the explanation that were not shown. **Shown** are the notes, the facts and the records that System 2 opened, from `reductions` and the tool calls in its saved answers. Forms such as "15 Feb", "€91" and "€1,234.50" are read. An amount passes if it is shown, or is the sum or difference of up to three that are | Ask a model for these | Code can decide them, and free. Blind spot, said in the report: a shown amount tied to the wrong record passes |
+| D-19 | Judged by Jev, after the runs and in the evaluation only: each sentence of the **first** explanations, "supported, not supported, or no factual statement", one request a proposal with purpose `judge`. It has no run ID and a call key of its own, `judge:<split>:<proposal>`. `_is_of_test` reads the split from that key, and `case_run_costs` and case latency leave the purpose out. Arms are compared by D-18 only | Judge final outputs and compare arms by it | About $0.0002 a case. Jev's check has already filtered the final outputs of `both`, so a comparison would be circular |
 | D-20 | The judge's audit: 40 real development sentences, and 30 real ones with one planted mistake each, made by code (another amount, date, person or cause), shown mixed and unmarked to the originator, who labels them blind. Wording, threshold and sentence splitter are fixed before. The report gives the share of unsupported sentences that Jev finds and its false alarms, each with a 95% interval. The judge's rate is shown only if both lower ends are at least 70%; otherwise only D-18 stands | 90% agreement on 40 | With 5% bad sentences, a judge that always says "supported" agrees in 95% |
 | D-21 | Hallucinations are counted, and stop nothing new | Fail the check on them | Its false alarms are unknown. A later change can add it, with these numbers |
-| D-23 | Cases that are open when this release first starts, and whose snapshot has no `reduce_personal_data`, go to a person as `workflow_error` before anything is recovered, and their unsent spans are marked `failed`. `APPLICATION_VERSION` becomes "2" | Reduce their saved steps | Their saved steps hold names, and this is rare |
+| D-23 | Before `DBOS.launch`, the worker cancels the DBOS workflows of open cases whose snapshot has no true `reduce_personal_data`, queued ones included, hands these cases to a person as `workflow_error`, and marks their unsent spans `failed`, before the sender recovers. Decisions of people go on. `APPLICATION_VERSION` stays "1" | Reduce their saved steps; a new version, which would leave them open for ever | Their saved steps hold names, and this is rare |
 | D-24 | The notes-only baseline and the judge take only a reduced case, by their types | Trust each caller | They ask Jev outside `_examine` |
-| D-25 | The spaCy version, the model version and the hash of `privacy.py` are in the frozen manifest | Only our files | Another model changes the prompts |
+| D-25 | The spaCy version, the model version and the hash of `uv.lock` are in the frozen manifest. `privacy.py` is already hashed with the other sources | Only our files | Another model changes the prompts |
 | D-26 | Each table of the report names the runs it pools. Runs with different prompts are never pooled. The latency and with/without tables come from a command of their own, `recon eval quality`, over development and test | One report for one manifest | D-12 and D-16 are other evaluations by their hash |
 | D-22 | System 1 writes no text, so it cannot invent any. The report shows its confident mistakes instead (already in T15: `uncaught_mistakes`) | A made-up rate | Honest for a model that only picks from a list |
 
@@ -104,7 +104,42 @@ The "ask about this case" box, which must use the same reduction when it is buil
 
 ### P1 Reduction (after T15 is committed)
 
-Behaviour: D-2 to D-8, pure. `reduce_case(case, detector) -> Reduced(case, names)`. Red first: tests on
+Behaviour: D-2 to D-8, without the pipeline. In `recon.privacy`:
+
+```python
+class Detector(Protocol):
+    def __call__(self, text: str) -> Sequence[Token]: ...   # raises anything
+
+@dataclass(frozen=True)
+class Token:            # one word of the text
+    start: int; end: int
+    person: bool        # part of a PERSON entity
+    proper: bool        # tagged as a proper noun
+    function_word: bool # verb, auxiliary, pronoun, determiner, preposition, conjunction, particle, adjective, adverb, number
+
+class DetectorFailed(Exception): ...                      # fixed text, no cause, no context
+@dataclass(frozen=True)
+class Reduced:
+    case: RefundCase; names: Mapping[str, str]            # placeholder -> fullest form as written
+
+def load_detector() -> Detector: ...                      # DetectorFailed if the model is missing
+def reduce_case(case: RefundCase, detector: Detector) -> Reduced: ...  # cleans, then replaces
+def restore(text: str, names: Mapping[str, str]) -> str: ...
+```
+
+The fixed list, in any case of letters: airline carrier airport system bank receipt card flight ticket
+window aisle desk team manager supervisor assistant doctor brother sister mother father wife husband son
+daughter cousin friend colleague neighbour neighbor partner twin roommate companion customer passenger
+client agent refund refunds payment payments settlement booking reservation chargeback fee fare form note
+first second third one two three zero hers his mr mrs ms miss dr sir madam person email phone iban
+placeholder notice advice audit finance compliance evaluation timeline voicemail i ai, the weekdays and
+the months. So a person called May or April by first name alone is missed, and this is said.
+
+`pyproject.toml` pins the wheel of the language model by URL. Hatchling refuses a direct reference in
+`dependencies` unless `[tool.hatch.metadata] allow-direct-references = true`; `[tool.uv.sources]` is the
+other way. The labels of the development texts, a list of name words, are committed in `tests/p1_privacy/`.
+
+Red first: tests on
 a list of texts written for the tests, with names, emails, phones, cards, IBANs, near misses (amounts,
 dates, record IDs, order numbers) and hostile placeholders. Files: `privacy.py`, `pyproject.toml`,
 `uv.lock`, `tests/p1_privacy/`.
@@ -113,15 +148,17 @@ dates, record IDs, order numbers) and hostile placeholders. Files: `privacy.py`,
 
 Behaviour: D-1, D-8 to D-11. Red first: with a fake provider that keeps every request, no request of any
 arm, screen, check or baseline has a planted name; a failing detector sends nothing; the console shows
-the names and no span has them. Then the demo's cases are recorded again, live.
-Files: the pipeline and console files above, `tests/p2_pipeline/`, `tests/recordings/`.
+the names and no span has them; an old database with an open case sends nothing. Other worker tests pass a
+stub detector; tests of real worker processes use the real one. `test_committed.py` stays red until the
+recordings of P5, so P2 is not pushed before them.
+Files: the pipeline and console files above, `tests/p2_pipeline/`.
 
 ### P3 Latency (after T15)
 
 Behaviour: D-13 to D-15. Red first: small sets of rows with percentiles worked out by hand, at 19, 20,
 99 and 100 calls. Files: `evaluation_quality.py`, the report, `tests/p3_quality/`.
 
-### P4 Hallucinations (after P3)
+### P4 Hallucinations (after P2 and P3)
 
 Behaviour: D-17 to D-22. Red first: explanations with one invented amount, date, ID or placeholder each,
 and right ones with sums and differences. `recon eval label` shows sentences one by one and saves a
@@ -130,7 +167,7 @@ person's answers outside git. Files: as P3, `cli/eval.py`.
 ### P5 Paid runs (no new code)
 
 In order: recordings; one development pass; at most one tuning and a second pass if tuning changed a
-prompt; D-12; labelling; freeze; test split; latency calls. The originator approves the estimate first.
+prompt; labelling; freeze; test split; D-12; latency calls. The originator approves the estimate first.
 
 | Item | Rough cost |
 |---|---|
@@ -151,15 +188,14 @@ Sonnet would pass the $2 for development after a second pass. It then waits for 
 ## Testing Strategy
 
 Unit tests for P1, P3 and P4. P2 with a real worker and fake providers. The detector runs for real in
-tests: a fake would hide what it misses. Evaluation: recall of names on development, and once on the test
-texts by code that prints the share only. A person labels the 70 sentences of D-20.
+tests of P1 and P2: a fake would hide what it misses. Evaluation: recall of names on development. A person labels the 70 sentences of D-20.
 
 ## Acceptance Criteria
 
 - **AC-P1** On the development texts the detector finds at least 98% of name words, and the whole
   reduction replaces at most 0.5% of the others. A set of at least 60 lines written by hand after the code
-  (lower case, capitals, initials, names that are words, other countries' names) is reported apart, and so
-  is the figure for the test texts, whatever they are.
+  (lower case, capitals, initials, names that are words, other countries' names) is reported apart,
+  whatever it is. Someone who did not write the code writes it. The test texts have no labels and get no figure.
 - **AC-P2** All planted emails, phones, cards and IBANs in the tests are replaced, and no amount, date or
   ID of any served case is.
 - **AC-P3** No request, span, log, error, outside answer or DBOS step has a planted name, in any arm, the
@@ -194,7 +230,7 @@ None. The grill settled them, below.
 
 New dependencies: `spacy`, and `en_core_web_lg` 3.8.0 as a pinned URL with its hash in `uv.lock`. CI
 downloads it once and caches it. The prompts change, so every recording and every development result
-before P2 is void. Tables `pseudonyms` and `call_times` are new; existing databases get them from `init_db`.
+before P2 is void. Tables `reductions` and `call_times` are new; existing databases get them from `init_db`.
 
 ## Grill, 2026-12-27
 
