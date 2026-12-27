@@ -285,10 +285,13 @@ The originator took every recommendation.
 - A-14, particles: de, la, del, della, di, da, van, von, der, den, bin, al, el, dos and le between two name
   words belong to the name. U+2800 and private-use characters are removed like those of A-2. Any error of
   the detector's answer, also a wrong type, is `DetectorFailed`.
+- A-15, from the tests of A-8 and A-9: a placeholder never touches a letter or a digit; a space is put
+  between them. Else "PETRAKIS2" would become `PERSON_12`, another person, and `restore` would miss it.
 - Known limits, said in the README: names that are ordinary words, such as Will or Summer, where the
   model does not see a name; names disguised on purpose (`J o n a s`, `J0nas`, small capitals, combining
   marks), since who writes a note has no reason to hide a name from us; user names in links; quoted local
-  parts of email addresses; ten digits with a leading 0 that are a claim or batch number are replaced.
+  parts of email addresses; ten digits with a leading 0 that are a claim or batch number are replaced; a
+  14-digit ticket number that begins like a Diners card and passes its checksum is replaced.
 - Known limit: a month as a last name ("Theresa May") stays.
 - Known limit: a ticket number that begins with 00 can be taken for a phone, and is then replaced.
 
