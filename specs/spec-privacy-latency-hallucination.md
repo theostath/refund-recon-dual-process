@@ -304,6 +304,12 @@ The originator took every recommendation.
   14-digit ticket number that begins like a Diners card and passes its checksum is replaced.
 - Known limit: a month as a last name ("Theresa May") stays.
 - Known limit: a ticket number that begins with 00 can be taken for a phone, and is then replaced.
+- A-18, from the tests of P2: a run is old (D-23) if its snapshot says nothing about the reduction, or says
+  false and is not an evaluation of the development split, which D-11 allows. All unsent spans of old runs
+  become `failed`, also those of finished cases. The baseline is reduced even with `--no-reduction` (D-24).
+- A-19: a tool's text is never cut inside a placeholder; `PERSON_12` would become `PERSON_1`.
+- A-20, decided by the originator on 27 December 2026: Sonnet runs last, only if money is left, and not at
+  all if the second development pass was needed.
 
 ## AC status
 
