@@ -154,6 +154,34 @@ def test_a_new_data_file_is_a_difference(places: dict[str, Path]) -> None:
     assert manifest_differences(after, before)
 
 
+HOME = r"C:\Users\<user>\notes.txt"
+KEY = "sk-or-v1-planted"
+
+
+@pytest.mark.parametrize(
+    "place", [(), ("snapshot",), ("snapshot", "system2"), ("data",), ("data", "truth.jsonl")]
+)
+def test_a_name_that_only_the_saved_manifest_has_is_not_shown(
+    places: dict[str, Path], place: tuple[str, ...]
+) -> None:
+    """A damaged file can hold anything. Names that the program makes itself are safe."""
+    current = build_manifest(SNAPSHOT, **places)
+    saved = deepcopy(current)
+    group = saved
+    for name in place:
+        if not isinstance(group[name], dict):
+            group[name] = {}  # a file with things in it instead of a hash
+        group = group[name]
+    group |= {HOME: "0", KEY: {"deep": "0"}}
+
+    found = manifest_differences(saved, current)
+
+    assert sum("an unknown entry" in line for line in found) == 2
+    text = "\n".join(found)
+    for planted in (HOME, "notes.txt", KEY, "deep"):
+        assert planted not in text
+
+
 def test_the_hashes_are_the_same_on_windows_and_linux(places: dict[str, Path]) -> None:
     """A checkout may have CRLF, and a folder lists its files in any order."""
     before = build_manifest(SNAPSHOT, **places)
@@ -216,11 +244,11 @@ def ready(worlds: Callable[..., World]) -> World:
 GO = ("run", "--split", "test", "--live", "--max-usd", "1")
 
 
-def assert_refused(world: World, *words: str, **environment: str) -> None:
+def assert_refused(world: World, *words: str, maximum: str = "1", **environment: str) -> None:
     """The test split does not start: one line says why, and nothing was asked or saved."""
     before = [world.rows(table) for table in (store.runs, store.attempts)]
 
-    done = world.eval(*GO, **environment)
+    done = world.eval(*GO[:-1], maximum, **environment)
 
     assert done.code == 1
     assert done.err.startswith("recon: ") and done.err.count("\n") == 1, done.err
@@ -289,6 +317,28 @@ def test_a_changed_setting_or_data_file_stops_the_test_split(ready: World) -> No
     path = ready.data / "cases" / "test.jsonl"
     path.write_bytes(path.read_bytes() + b"\n")
     assert_refused(ready, "cases/test.jsonl")
+
+
+def test_a_refusal_shows_no_name_that_only_a_damaged_manifest_has(ready: World) -> None:
+    assert ready.eval("freeze").code == 0
+    manifest = json.loads(ready.manifest.read_bytes())
+    manifest["data"] |= {HOME: "0", KEY: "0"}
+    ready.manifest.write_bytes(json.dumps(manifest).encode())
+    ready.commit()
+
+    assert_refused(ready, "an unknown entry")
+    done = ready.eval(*GO)
+    for planted in ("Users", "notes.txt", KEY):
+        assert planted not in done.out + done.err
+
+
+def test_the_test_split_needs_room_for_the_calls_that_run_at_once(ready: World) -> None:
+    """Three times 10,000, 100,000 and 10,000, and the baseline: 361,000. Ten calls of
+    development at 5,000,000."""
+    assert ready.eval("freeze").code == 0
+    ready.commit()
+
+    assert_refused(ready, "0.050361", maximum="0.05036")
 
 
 def test_a_damaged_manifest_stops_the_test_split(ready: World) -> None:

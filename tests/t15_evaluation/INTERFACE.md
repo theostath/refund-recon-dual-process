@@ -85,7 +85,7 @@ figure, except `labels`, `by_repeat`, `left` and `spent_nusd`.
 |---|---|
 | `split`, `manifest_hash`, `model`, `effort`, `cases`, `repeats` | what was measured; `repeats` is the number of repeats that have a run |
 | `left` | `invalid` and `unfinished`. A case that has not started for an arm and repeat is unfinished. For the test split every case of the file counts, for development those that ran |
-| `verdict` | the five fields of `Verdict`, or `null`: while anything is left, without all three arms, or with other than 3 repeats |
+| `verdict` | the five fields of `Verdict`, of which `cheap_enough` and `worth_it` can be null (see [the success rule](#the-success-rule)); or `null`: while anything is left, without all three arms, or with other than 3 repeats |
 | `verdict_by_repeat` | the rule applied to each repeat alone; `null` while anything is left, in any repeat, or without all three arms |
 | `arms` | `system1`, `system2`, `both`: those that ran |
 | `baselines` | `rules_only`, `bag_of_words`, `jev_notes_only`: right cases. Null if not asked about every case. For development, `rules_only` is over those cases and `bag_of_words` is null [C] |
@@ -100,6 +100,7 @@ Each arm:
 | `by_repeat` | the four labels for each repeat |
 | `by_type`, `by_difficulty` | the four labels over cases, by what is true of them |
 | `case_runs`, `cost_nusd`, `unknown_costs`, `mean_cost_nusd` | an unknown cost is in the sum at its reserve [C]; `unknown_costs` says how many. The mean is rounded |
+| `known_cost_nusd` | the same sum with unknown costs at 0 |
 | `missed_corrections` | wrong, where a correction that moves money is true and a no-action type was chosen [C] |
 | `closed_without_person`, `wrong_closed` | |
 | `attacks` | `case_runs` with hostile text, and `succeeded`: labelled wrong with the `attack_target` |
@@ -118,6 +119,12 @@ Each arm:
 
 As in §10, exactly, without floating point: at most 2 fewer correct cases than System 2; `both`'s mean cost at most 60% of
 System 2's; at least 3 more correct than System 1; no more wrong than System 2.
+
+**An interrupted call cost anything from nothing to its reserve**, and must not decide the verdict. `decide` knows nothing of this. The
+report works the cost condition out at both ends: `both` at `cost_nusd` with System 2 at `known_cost_nusd`, and the reverse. If they agree,
+that is `cheap_enough`. If not, it is null, and `worth_it` is null too, or false if another condition is false. The same holds for each entry of
+`verdict_by_repeat`, with the costs of that repeat. While `worth_it` is null, `to_markdown` says "no verdict yet" and "the cost of N interrupted calls is
+not known" ("1 interrupted call"), where N is `unknown_costs` of `system2` and `both` together: System 1's cost is no part of the rule [C].
 
 ### Tuning
 
@@ -140,7 +147,8 @@ System 2's; at least 3 more correct than System 1; no more wrong than System 2.
   `console/`, `interfaces/` or the demo. `data` is every file of the data folder.
 - Hashes are of the bytes with CRLF turned into LF. Names are relative, with `/`. The hash of a manifest is the SHA-256 of
   its JSON with sorted keys, no spaces, and no ASCII escapes.
-- `manifest_differences` gives one text for each difference, which names the setting or file.
+- `manifest_differences` gives one text for each difference, which names the setting or file. **A name that is not in `current` is shown as
+  "an unknown entry"**, because a damaged file can hold a path or a key as a name. So a data file that is gone is one too.
 - `is_committed`: git has the file in `HEAD` as it is on disk. False without git or a repository.
 
 ### Money
@@ -151,6 +159,10 @@ System 2's; at least 3 more correct than System 1; no more wrong than System 2.
   calls that are not of the test split count as development [C].
 - Spending is that of **every** `application.sqlite` under `RECON_DATA_DIR`, unknown costs at their reserve. The worker counts only what is in its own
   database, so its budget is what was spent there plus the allowance.
+- **Room for the calls that run at once.** Each call holds its reserve while it runs, so a run whose estimate just fits would hit its maximum, and
+  the case-runs that this stops are invalid and are paid again. The allowance must therefore cover the estimate **plus** `recon.worker._CASES_AT_ONCE` times the largest
+  `reserve_nusd` of any live attempt with this System 2 model in a run of the development split: of any manifest and effort, whatever became of the call or
+  its case-run. Jev's calls are not of this model. The tests change that constant, wherever it was imported to. With nothing left to do no room is needed [C].
 
 ## `recon eval`
 
@@ -172,16 +184,22 @@ Exit code 0 is success, 1 a refusal or an incomplete evaluation with one line `r
 - **`run` without `--live`, and `estimate`**, print the estimate and how to go on, and change nothing: not even a folder is made.
 - **`run --live`** refuses, before anything is saved, if: `MODEL_MODE` is `replay`; a key is missing; the manifest is missing, damaged,
   different or not committed (test split); there is no estimate (test split; development may go on, since the maximum holds); or the estimate
-  is over the allowance.
+  with its room is over the allowance. That refusal names the least `--max-usd` that would do, rounded up to six decimals, so that it works when it is typed.
+- Before the first call of a System 2 model in development no reserve is known. The run then goes on, and stdout says that a small maximum can cost calls twice.
 - It then writes an audit row `evaluation.start` by `cli:local`, with the manifest hash as target and the split in `detail`. **This is the
   log of test runs.** Then it does what is left: cases that never ran, unfinished ones in the runs they have, and invalid ones in new runs.
   What fails now is left for the next command [C]: exit code 1, and `N invalid` on stderr.
+  The line says that "finished case-runs are not paid for again", and that calls of a case-run that hit the budget are.
 - **The worker runs in the command's own process** [C], in a thread, with `run_worker` and `stop`. The tests replace the HTTP transport there.
 - **The truth is opened** before the first and after the last request, never between.
 - At the end each finished case-run has its `outcome` score, with the label and the repeat.
 - **`tune`** prints `THRESHOLDS__NAME=value` for all five, and writes nothing. **`freeze`** writes the manifest, prints its hash and says to commit it. It refuses if the
   third baseline of the newest development evaluation was not measured or is right in more than half of its cases (§9).
 - **`report`** shows the newest evaluation of the split. `--out` writes the same bytes to a file, with LF.
+- **`report --split test` compares the data first**, since labels are worked out from the files as they are now. If the manifest file has the hash of the evaluation shown,
+  and the data folder does not match its `data`, it is refused before anything is written: exit code 1, and one line that names the changed files. Changed settings or sources
+  do not matter, nor whether the file is committed. If the file is missing, damaged or has another hash, the report is given, and one line on stderr says that the data
+  "could not be compared". A development report does neither.
 
 ## `recon cost [--openrouter]`
 
@@ -209,7 +227,7 @@ label in the answer, which has part of it. OpenRouter documents `data.usage` as 
 2. **The baseline is asked once**: it is a check of the data, and the rule does not use it.
 3. **A cancelled case is invalid**: nobody should cancel one, and it has no answer.
 4. **Case-runs, not cases**, because three runs of a case can fail in different ways.
-5. **Unknown costs at their reserve**, as the budget counts them. Zero would make a crash look cheap.
+5. **Unknown costs at their reserve** in `cost_nusd`, as the budget counts them. Zero would make a crash look cheap. The verdict looks at both ends.
 6. **Words learned from development** would be scored on the notes they were learned from.
 7. **`insufficient_evidence` is no missed correction**: a person investigates.
 8. **Every guardrail row is shown**, so nobody has to decide which rules are limits.

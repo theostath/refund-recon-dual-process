@@ -10,7 +10,8 @@ from typing import Any
 import pytest
 import sqlalchemy as sa
 from sqlalchemy.orm import Session
-from t15_results import DEVELOPMENT, FIVE, LOW, ONE, OPEN, TEST, write_results
+from t15_cases import Item
+from t15_results import DEVELOPMENT, FEE, FIVE, LOW, ONE, OPEN, TEST, UNSURE, write_results
 from t15_rows import MANIFEST, ArmName, Flow, Offer, Rows
 from t15_world import World, assert_private
 
@@ -106,6 +107,13 @@ def test_cost_for_each_case_run(report: dict[str, Any]) -> None:
     assert cost("system2") == (27, 6_400_000, 0, 237_037)
     # 970,000 and twice 750,000 for the three repeats.
     assert cost("both") == (27, 2_470_000, 0, 91_481)
+
+
+def test_the_known_part_of_the_cost(report: dict[str, Any]) -> None:
+    """Only System 1 has a call whose cost is unknown: 27 answers at 10,000 are known."""
+    known = {arm: report["arms"][arm]["known_cost_nusd"] for arm in ARMS}
+
+    assert known == {"system1": 270_000, "system2": 6_400_000, "both": 2_470_000}
 
 
 def test_all_that_was_spent_includes_runs_that_do_not_count(report: dict[str, Any]) -> None:
@@ -380,6 +388,127 @@ def test_a_check_that_failed_counts_even_if_the_revision_never_came(
 
     assert found["arms"]["both"]["check"]["false_alarms"] == 1
     assert found["arms"]["both"]["labels"] == labels(abstained=1)
+
+
+# Calls whose cost nobody knows
+
+FOUR_CASES = tuple(Item(name, "short", LOW) for name in ("p", "q", "r", "s"))
+
+
+def interrupted(
+    worlds: Callable[..., World],
+    *,
+    ask_alone: int,
+    lost_both: int = 0,
+    lost_system2: int = 0,
+    system1_right: int = 0,
+) -> dict[str, Any]:
+    """Four cases three times. System 2 and the full flow are always right, and System 1 as often
+    as said, so all but the cost speaks for the full flow while that is 0 or 1.
+
+    The full flow costs 10,000 + 100,000 + 10,000 a case-run, so 480,000 a repeat and 1,440,000 in
+    all. Any interrupted call is in the first repeat, on the first case.
+    """
+    world = worlds(test=FOUR_CASES)
+    with world.writing() as session:
+        rows = Rows(session)
+        for n in range(3):
+            first = n == 0
+            alone, full = [], []
+            for item in FOUR_CASES:
+                cut = first and item is FOUR_CASES[0]
+                lost = lost_system2 if cut else 0
+                alone.append((item, Flow(offers=(Offer(LOW),), lost_ask_nusd=lost)))
+                lost = lost_both if cut else 0
+                flow = Flow(s1=FEE, reasons=UNSURE, offers=(Offer(LOW),), lost_ask_nusd=lost)
+                full.append((item, flow))
+            # What System 1 alone cost is no part of the rule.
+            rows.run(
+                "system1",
+                n,
+                [
+                    (item, Flow(s1=LOW if i < system1_right else FEE, lost_nusd=7_000))
+                    for i, item in enumerate(FOUR_CASES)
+                ],
+            )
+            rows.ask_cost = ask_alone
+            rows.run("system2", n, alone)
+            rows.ask_cost = 100_000
+            rows.run("both", n, full)
+        return report_of(world, session)
+
+
+@pytest.mark.parametrize(
+    ("ask_alone", "lost_both", "lost_system2", "cheap", "first", "others"),
+    [
+        # System 2 costs 3,600,000, of which 60% are 2,160,000, and 720,000 in a repeat.
+        (300_000, 0, 0, True, True, True),
+        (300_000, 720_000, 0, True, None, True),  # at most 2,160,000; alone 1,200,000 of 720,000
+        (300_000, 720_001, 0, None, None, True),  # 1,440,000 to 2,160,001
+        # Both at their reserves are 2,240,000 of 2,280,000, but the call of System 2 may be free.
+        (300_000, 800_000, 200_000, None, None, True),
+        # System 2 costs 2,280,000 or more, of which 60% are 1,368,000; in a repeat 456,000.
+        (190_000, 0, 0, False, False, False),
+        (190_000, 0, 119_999, False, None, False),  # 60% of 2,399,999 are under 1,440,000
+        (190_000, 0, 120_000, None, None, False),  # and of 2,400,000 exactly that
+    ],
+)
+def test_the_cost_condition_holds_whatever_interrupted_calls_cost(
+    worlds: Callable[..., World],
+    ask_alone: int,
+    lost_both: int,
+    lost_system2: int,
+    cheap: bool | None,
+    first: bool | None,
+    others: bool | None,
+) -> None:
+    """Each such call cost anything from nothing to its reserve. If that decides, nobody knows."""
+    found = interrupted(worlds, ask_alone=ask_alone, lost_both=lost_both, lost_system2=lost_system2)
+
+    rest = {"near_system2": True, "ahead_of_system1": True, "no_more_wrong": True}
+    assert found["verdict"] == rest | {"cheap_enough": cheap, "worth_it": cheap}
+    assert found["verdict_by_repeat"] == [
+        rest | {"cheap_enough": one, "worth_it": one} for one in (first, others, others)
+    ]
+    both, alone = found["arms"]["both"], found["arms"]["system2"]
+    assert (both["known_cost_nusd"], both["cost_nusd"]) == (1_440_000, 1_440_000 + lost_both)
+    assert alone["known_cost_nusd"] == 12 * ask_alone
+    assert alone["cost_nusd"] == 12 * ask_alone + lost_system2
+
+
+def test_another_failed_condition_settles_it_without_the_cost(
+    worlds: Callable[..., World],
+) -> None:
+    """Ahead of System 1 by 2 only."""
+    found = interrupted(worlds, ask_alone=300_000, lost_both=720_001, system1_right=2)
+
+    expected = {
+        "worth_it": False,
+        "near_system2": True,
+        "cheap_enough": None,
+        "ahead_of_system1": False,
+        "no_more_wrong": True,
+    }
+    assert found["verdict"] == expected
+    assert found["verdict_by_repeat"][0] == expected
+    assert found["verdict_by_repeat"][1] == expected | {"cheap_enough": True}
+    text = to_markdown(found)
+    assert "not worth it" in text and "no verdict yet" not in text.lower()
+    (line,) = [line for line in text.splitlines() if "60%" in line]
+    assert line.split("|")[2].strip() not in ("yes", "no")
+
+
+def test_the_text_says_that_interrupted_calls_leave_it_open(
+    worlds: Callable[..., World],
+) -> None:
+    """One of each arm that the rule compares; the twelve of System 1 alone do not matter."""
+    text = to_markdown(
+        interrupted(worlds, ask_alone=300_000, lost_both=800_000, lost_system2=200_000)
+    )
+
+    assert "no verdict yet" in text.lower()
+    assert "worth it" not in text
+    assert "cost of 2 interrupted calls is not known" in " ".join(text.split())
 
 
 # As text

@@ -33,6 +33,7 @@ MANIFEST = "a" * 64
 EXPLANATION = "EXPLANATION-MARKER"
 JEV_COST = 10_000
 ASK_COST = 100_000
+RESERVE = 5_000_000
 
 
 @dataclass(frozen=True)
@@ -58,6 +59,7 @@ class Flow:
     closed: bool = False  # without a person
     guardrails: tuple[str, ...] = ()  # "place/rule", a row for each
     lost_nusd: int = 0  # the reserve of a first attempt whose cost is unknown
+    lost_ask_nusd: int = 0  # the same for the first call of System 2
     bad_outputs: tuple[str, ...] = ()  # rejected answers before the first proposal
     error: str | None = None
     unfinished: bool = False
@@ -74,6 +76,7 @@ class Rows:
         manifest_hash: str = MANIFEST,
         snapshot: RunSnapshot = SNAPSHOT,
         ask_cost: int = ASK_COST,
+        ask_reserve: int = RESERVE,
         prefix: str = "",
     ) -> None:
         self.session = session
@@ -81,6 +84,7 @@ class Rows:
         self.manifest_hash = manifest_hash
         self.snapshot = snapshot
         self.ask_cost = ask_cost
+        self.ask_reserve = ask_reserve
         self.prefix = prefix or f"{split}-{manifest_hash[:4]}"
         self.number = 0
 
@@ -239,13 +243,31 @@ class Rows:
     ) -> list[tuple[Proposal, CheckResult]]:
         workflow_id = case_workflow_id(run_id, item.id)
 
+        lost = flow.lost_ask_nusd
+
         def ask(message: dict[str, Any], finish: str, **numbers: int) -> None:
+            nonlocal lost
+            again = bool(lost)
+            if lost:  # the call was cut off, and is made again
+                self._attempt(
+                    workflow_id,
+                    run_id,
+                    item,
+                    purpose="system2",
+                    cost=None,
+                    reserve=lost,
+                    response=None,
+                    **numbers,
+                )
+                lost = 0
             self._attempt(
                 workflow_id,
                 run_id,
                 item,
                 purpose="system2",
                 cost=self.ask_cost,
+                reserve=self.ask_reserve,
+                number=2 if again else 1,
                 response=_chat(message, finish),
                 **numbers,
             )
@@ -317,7 +339,7 @@ class Rows:
         revision: int = 0,
         output_try: int = 0,
         number: int = 1,
-        reserve: int = 5_000_000,
+        reserve: int = RESERVE,
     ) -> None:
         jev = purpose != "system2"
         key = f"{workflow_id}/{purpose}/{turn}/{revision}/{output_try}"

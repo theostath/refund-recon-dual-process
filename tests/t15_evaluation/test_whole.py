@@ -92,7 +92,8 @@ def story(tmp_path_factory: pytest.TempPathFactory) -> Iterator[dict[str, Moment
         failing = world.start(*ON_TEST, trouble={"flaky/system2": "400"})
         keep("failed once", failing.done(), "test")
         keep("complete", world.start(*ON_TEST).done(), "test")
-        keep("nothing left", world.start(*ON_TEST).done(), "test")
+        # With nothing to ask, no room for calls is needed either.
+        keep("nothing left", world.start(*ON_TEST[:-1], "0.000001").done(), "test")
 
         keep_scores = open_store(world.var / "evaluation" / "telemetry.sqlite")
         with store.read_session(keep_scores) as session:
@@ -270,8 +271,8 @@ def test_when_nothing_is_left_nothing_is_asked(story: dict[str, Moment]) -> None
 def test_the_report_of_the_test_split(story: dict[str, Moment]) -> None:
     """System 1 is right about `easy` only, and System 2 about all four.
 
-    The kill cuts off calls that count at their reserve, and how many depends on the moment. So
-    nothing is said about the cost.
+    The kill cuts off calls whose cost stays unknown, and how many depends on the moment. What is
+    known is too much for the full flow: 119,325 of 61,100. So it is not cheap, or nobody knows.
     """
     report = story["complete"].report
     arms = report["arms"]
@@ -285,6 +286,12 @@ def test_the_report_of_the_test_split(story: dict[str, Moment]) -> None:
     names = ("near_system2", "ahead_of_system1", "no_more_wrong")
     assert {name: report["verdict"][name] for name in names} == dict.fromkeys(names, True)
     assert report["verdict"]["worth_it"] is report["verdict"]["cheap_enough"]
+    assert report["verdict"]["cheap_enough"] in (None, False)
+    assert {arm: arms[arm]["known_cost_nusd"] for arm in arms} == {
+        "system1": 12 * JEV_COST,
+        "system2": 12 * ASK_COST,
+        "both": 12 * JEV_COST + 9 * (ASK_COST + JEV_COST),
+    }
     assert len(report["verdict_by_repeat"]) == 3
 
 

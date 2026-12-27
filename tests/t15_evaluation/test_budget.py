@@ -1,15 +1,17 @@
 """What an evaluation may cost, and that a refusal costs nothing (section 10, "Budget")."""
 
+import sys
 from collections.abc import Callable
-from typing import Literal
+from typing import Any, Literal
 
 import pytest
+import sqlalchemy as sa
 from t15_cases import Item
 from t15_results import FEE, LOW, OPEN
 from t15_rows import SNAPSHOT, Flow, Offer, Rows
 from t15_world import DOLLAR, OPENROUTER_KEY, TYPESAFE_KEY, Done, World, assert_private
 
-from recon import store
+from recon import store, worker
 from recon.evaluate import allowance_nusd, estimate_nusd
 from recon.models import choose_system2
 
@@ -225,6 +227,119 @@ def test_the_budget_of_the_settings_applies_too(known: World) -> None:
     done = known.eval(*LIVE, "1", BUDGET_USD="0.001")
 
     assert_nothing_happened(known, done, 1)
+
+
+# Room for the calls that run at once
+
+AT_ONCE = 10  # worked out by hand below; the program must take the worker's own number
+SYSTEM2_LIVE = (*RUN, "--arms", "system2", "--repeats", "3", "--live", "--max-usd")
+
+
+def write_reserves(world: World, ask_cost: int = 100_000) -> None:
+    """Haiku reserved 4,000,000 at most for a call in development. All else reserved more."""
+    with world.writing() as session:
+        good, failed = Flow(offers=(Offer(LOW),)), Flow(tool_turns=1, cause="budget")
+        one = ITEMS[0]
+
+        def rows(prefix: str, **options: Any) -> Rows:  # noqa: ANN401 - those of `Rows`
+            return Rows(session, prefix=prefix, ask_cost=ask_cost, **options)
+
+        development: Any = {"split": "development"}
+        rows("usual", **development, ask_reserve=3_000_000).run("system2", 0, [(one, good)])
+        # The largest call counts, whatever became of its case-run, and under any manifest.
+        rows("largest", **development, manifest_hash="b" * 64, ask_reserve=4_000_000).run(
+            "system2", 0, [(one, failed)]
+        )
+        sonnet = choose_system2(SNAPSHOT, SONNET)
+        rows("sonnet", **development, snapshot=sonnet, ask_reserve=9_000_000).run(
+            "system2", 0, [(one, good)]
+        )
+        rows("test", ask_reserve=8_000_000).run("system2", 0, [(one, good)])
+        rows("jev", **development).run("system1", 0, [(one, Flow(s1=LOW))])  # 5,000,000
+        replay = rows("replay", **development, ask_reserve=7_000_000)
+        run_id = replay.run("system2", 1, [(one, good)])
+        session.execute(
+            sa.update(store.attempts)
+            .where(store.attempts.c.run_id == run_id)
+            .values(mode="replay", cost_nusd=0)
+        )
+        # It says what a call may cost, and nothing about the cost of a case.
+        session.execute(
+            sa.update(store.cases).where(store.cases.c.run_id == run_id).values(state="cancelled")
+        )
+
+
+@pytest.fixture
+def reserved(worlds: Callable[..., World]) -> World:
+    """Three cases, nine case-runs of System 2: 900,000. Ten calls at 4,000,000: 40,000,000."""
+    world = worlds(development=ITEMS)
+    write_reserves(world)
+    return world
+
+
+def refused(world: World, *arguments: str) -> str:
+    """The one line of a refusal that changed nothing."""
+    before = [world.rows(table) for table in (store.runs, store.attempts, store.audit)]
+    done = world.eval(*arguments)
+    assert done.code == 1, done
+    assert done.err.startswith("recon: ") and done.err.count("\n") == 1, done.err
+    assert before == [world.rows(table) for table in (store.runs, store.attempts, store.audit)]
+    return done.err
+
+
+def test_a_run_needs_room_for_the_calls_that_run_at_once(reserved: World) -> None:
+    """The refusal names the least maximum that would do."""
+    assert "0.0409" in refused(reserved, *SYSTEM2_LIVE, "0.040899")
+    assert "0.0409" in refused(reserved, *SYSTEM2_LIVE, "0.0009")  # what is estimated alone
+
+
+def test_the_least_maximum_is_enough(reserved: World) -> None:
+    reserved.goes_on(*SYSTEM2_LIVE, "0.0409")
+
+
+def test_the_least_maximum_is_rounded_up(worlds: Callable[..., World]) -> None:
+    """Nine times 100,001 and 40,000,000 are $0.040900009, and six decimals are shown."""
+    world = worlds(development=ITEMS)
+    write_reserves(world, ask_cost=100_001)
+
+    assert "0.040901" in refused(world, *SYSTEM2_LIVE, "0.0409")
+    world.goes_on(*SYSTEM2_LIVE, "0.040901")
+
+
+def test_the_room_is_also_needed_in_what_is_left(reserved: World) -> None:
+    """The evaluation spent little, and the console all but 4 cents of the 2 for development."""
+    reserved.spend(2 * DOLLAR - 40_000_000, path=reserved.var / "application.sqlite")
+
+    refused(reserved, *SYSTEM2_LIVE, "1")
+
+
+def test_the_room_follows_the_workers_own_number(
+    reserved: World, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """With 3 cases at once: 900,000 and 12,000,000."""
+    assert worker._CASES_AT_ONCE == AT_ONCE
+    for name, module in list(sys.modules.items()):
+        if name.startswith("recon.") and hasattr(module, "_CASES_AT_ONCE"):
+            monkeypatch.setattr(module, "_CASES_AT_ONCE", 3)
+
+    assert "0.0129" in refused(reserved, *SYSTEM2_LIVE, "0.012899")
+    reserved.goes_on(*SYSTEM2_LIVE, "0.0129")
+
+
+def test_the_first_run_of_a_model_goes_on_with_a_warning(worlds: Callable[..., World]) -> None:
+    """Nobody knows yet what its calls reserve. Only Sonnet was asked, and Haiku for the test."""
+    world = worlds(development=ITEMS)
+    with world.writing() as session:
+        flows = [(ITEMS[0], Flow(offers=(Offer(LOW),)))]
+        sonnet = choose_system2(SNAPSHOT, SONNET)
+        Rows(session, split="development", snapshot=sonnet).run("system2", 0, flows)
+        Rows(session).run("system2", 0, flows)
+
+    done = world.goes_on(*SYSTEM2_LIVE, "0.001")
+
+    text = " ".join(done.out.split())
+    assert "--max-usd" in text or "maximum" in text
+    assert "twice" in text
 
 
 @pytest.mark.parametrize(

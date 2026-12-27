@@ -40,21 +40,30 @@ class Done:
     err: str
 
 
+BEGUN: list[str] = []  # the workers that the last command in this process wanted to start
+
+
+def _refuse_worker(*_arguments: object, **_named: object) -> NoReturn:
+    BEGUN.append("worker")
+    raise AssertionError("no worker may start here")
+
+
 @contextmanager
-def no_worker(begun: list[str]) -> Iterator[None]:
-    """Refuse and note every start of a worker, wherever `run_worker` was imported to."""
+def no_worker() -> Iterator[None]:
+    """Refuse and note every start of a worker, wherever `run_worker` was imported to.
+
+    There is one stand-in for all commands, because a module that is first imported by one of them
+    keeps it. A live command ends its process with `os._exit`, which here would end the tests.
+    """
     from recon import worker
 
+    BEGUN.clear()
     real = worker.run_worker
-
-    def refuse(*_arguments: object, **_named: object) -> NoReturn:
-        begun.append("worker")
-        raise AssertionError("no worker may start here")
-
     with pytest.MonkeyPatch.context() as patch:
         for name, module in list(sys.modules.items()):
             if name.startswith("recon.") and getattr(module, "run_worker", None) is real:
-                patch.setattr(module, "run_worker", refuse)
+                patch.setattr(module, "run_worker", _refuse_worker)
+        patch.setattr(os, "_exit", sys.exit)
         yield
 
 
@@ -144,12 +153,25 @@ class World:
 
         A command that should have refused would otherwise try for minutes to reach the providers.
         """
+        begun, done = self._run(arguments, environment)
+        assert not begun, f"the command went on to its worker: {arguments}"
+        return done
+
+    def goes_on(self, *arguments: str, **environment: str) -> Done:
+        """Run `recon eval`, which must get as far as its worker; no worker starts."""
+        begun, done = self._run(("eval", *arguments, *self.places), environment)
+        assert begun, f"the command did not go on: {done}"
+        return done
+
+    def _run(
+        self, arguments: tuple[str, ...], environment: dict[str, str]
+    ) -> tuple[list[str], Done]:
+        """Whether a worker was to start, and what the command gave."""
         from recon.cli import main
 
         out, err = io.StringIO(), io.StringIO()
-        begun: list[str] = []
         with (
-            no_worker(begun),
+            no_worker(),
             mock.patch.dict(os.environ, self.environment | environment),
             contextlib.redirect_stdout(out),
             contextlib.redirect_stderr(err),
@@ -158,8 +180,7 @@ class World:
                 code = main(arguments)
             except SystemExit as error:
                 code = error.code if isinstance(error.code, int) else 1
-        assert not begun, f"the command went on to its worker: {arguments}"
-        return Done(code, out.getvalue(), err.getvalue())
+        return list(BEGUN), Done(code, out.getvalue(), err.getvalue())
 
     def eval(self, *arguments: str, **environment: str) -> Done:
         """Run `recon eval` on this world's data and manifest."""
