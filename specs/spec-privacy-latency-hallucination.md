@@ -287,6 +287,9 @@ The originator took every recommendation.
   the detector's answer, also a wrong type, is `DetectorFailed`.
 - A-15, from the tests of A-8 and A-9: a placeholder never touches a letter or a digit; a space is put
   between them. Else "PETRAKIS2" would become `PERSON_12`, another person, and `restore` would miss it.
+- A-16, from the tests of P3, for P4: the judge's call key is `judge:<split>:<manifest hash>:<proposal>`,
+  so that its calls belong to one evaluation (D-26). Its wording, threshold and sentence splitter live in
+  a source file that the manifest freezes, not in `evaluation_quality.py`, which is not frozen.
 - Known limits, said in the README: names that are ordinary words, such as Will or Summer, where the
   model does not see a name; names disguised on purpose (`J o n a s`, `J0nas`, small capitals, combining
   marks), since who writes a note has no reason to hide a name from us; user names in links; quoted local
