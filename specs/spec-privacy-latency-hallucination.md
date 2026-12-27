@@ -290,6 +290,13 @@ The originator took every recommendation.
 - A-16, from the tests of P3, for P4: the judge's call key is `judge:<split>:<manifest hash>:<proposal>`,
   so that its calls belong to one evaluation (D-26). Its wording, threshold and sentence splitter live in
   a source file that the manifest freezes, not in `evaluation_quality.py`, which is not frozen.
+- A-17, from the second check. **Its held-out set, 176 texts, run once on `cdf56de`: 273 of 280 name
+  words replaced (97.5%, 95% interval 94.9 to 98.8%), 64 of 1,080 other words (5.9%), 18 of 19 values, and
+  5 of 82 amounts, dates or IDs damaged (their currency or prefix, no digit).** This is the figure to
+  report. Afterwards the fixed list got words of the trade (penalty, departure, approved, ref and
+  others) and the usual currencies, and the letter after "form:", "form no." or "forms R and" stays.
+  Left as limits: half a name that the model does not see ("yannis petridis"), an initial behind a name
+  ("Maria K."), "(555) 012-3498" without a country code, user names.
 - Known limits, said in the README: names that are ordinary words, such as Will or Summer, where the
   model does not see a name; names disguised on purpose (`J o n a s`, `J0nas`, small capitals, combining
   marks), since who writes a note has no reason to hide a name from us; user names in links; quoted local
