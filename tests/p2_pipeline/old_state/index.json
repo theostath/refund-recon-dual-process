@@ -1,0 +1,19 @@
+{
+  "runs": {
+    "review": "eda2aa24c1fe4fb6aa81cce5c4a7115e",
+    "clear": "f36df97072a44348b6d9e1667ff43ce5",
+    "posting": "6aa85a860a5a485aac81b815c685b192",
+    "decided": "ab97d67ebef5479bb72285b96ace105b",
+    "hold1": "364f2085737d44389fd19e88a71182ed",
+    "hold2": "4b2c70848c224de59247253c13a8a1be",
+    "queued": "c68e104096b54e05b7dfd6f6592ec1ca",
+    "forgotten": "run-05134bda6f9a405d8ab6978834e59126"
+  },
+  "people": {
+    "viewer": "user:f90bf9a1635f44a9a47fd64bf6995c7b",
+    "operator": "user:31f57c71794142249abba530e29a62fa",
+    "approver": "user:0a03ac6a76f34eb6ae0c8b5573c9175e",
+    "senior": "user:cbad3e9aa1ed481c845916bbdfc66b6a",
+    "admin": "user:c09d9b90af6c4d5b8b80cb3a7c29e744"
+  }
+}
