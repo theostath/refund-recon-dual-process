@@ -22,6 +22,7 @@ from recon.models import Call, ModelAccess
 
 LIVE = ("--live", "--max-usd", "5", "--repeats", "1")
 CASES = ("one", "two")
+TRUE = "chargeback_and_refund"  # the only type besides `insufficient_evidence` with one candidate
 TEXT = "the detector of personal data failed"
 
 
@@ -40,8 +41,8 @@ def write_data(folder: Path) -> Path:
             Truth(
                 case_id=f"case-{name}",
                 split=cast(Any, split),
-                candidate_id=candidate_id(name, "refund_too_low"),
-                type="refund_too_low",
+                candidate_id=candidate_id(name, TRUE),
+                type=TRUE,
                 difficulty="medium",
                 needs_tools=False,
                 cancelled_by=None,

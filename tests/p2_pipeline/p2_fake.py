@@ -110,7 +110,7 @@ def _jev(body: dict[str, Any], purpose: str, name: str, again: bool) -> dict[str
     for question, asked in body["questions"].items():
         if question in ("order_a", "order_b", "type"):
             options = list(asked["criteria"])
-            chosen = "refund_too_low" if again else "insufficient_evidence"
+            chosen = "chargeback_and_refund" if again else "insufficient_evidence"
             if purpose == "system1":
                 chosen = _chosen(state["candidates"])
             answers[question] = {
