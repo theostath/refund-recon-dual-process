@@ -74,16 +74,17 @@ def story(tmp_path_factory: pytest.TempPathFactory) -> Iterator[dict[str, Moment
         assert frozen.code == 0, frozen.err
         world.commit()
 
-        killed = world.start(*ON_TEST, trouble={"killed/check": "hold"})
+        # `flaky` waits too, so that it is surely unfinished, and fails in the next command.
+        killed = world.start(*ON_TEST, trouble={"killed/check": "hold", "flaky/system2": "hold"})
         wait_until(
             lambda: (
-                any(row.get("trouble") == "hold" for row in world.log())
+                sum(row.get("trouble") == "hold" for row in world.log()) == 2
                 and any(
                     case["state"] in FINISHED
                     for case in world.rows(store.cases)[len(moments["development"].cases) :]
                 )
             ),
-            "one finished case and one that waits",
+            "one finished case and two that wait",
         )
         killed.kill()
         keep("killed", None, "test")
