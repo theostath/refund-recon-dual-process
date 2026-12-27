@@ -264,6 +264,31 @@ The originator took every recommendation.
 - A-7: cities, airlines and other proper nouns that are not on the list are replaced as people are
   ("flight to Athens" gives `PERSON_1`). Kept, since the model often takes a name for a place, and a case
   does not turn on them. The prompts (D-10) say that a placeholder can also be a place or a company.
+- A-8 to A-14 come from the independent check of P1. **Its held-out set, 119 texts written before its
+  author saw the code, run once: 183 of 199 name words replaced (92.0%), and 31 of 653 others (4.7%).**
+  This is the figure to report for the code of `c636fc6`. A later figure needs a new set.
+- A-8, airline names: `SURNAME/GIVEN`, letters only, is two parts of one name, whatever the detector says,
+  if a title follows (MR, MRS, MS, MISS, MSTR, CHD, INF, also joined to the given name) or a digit stands
+  directly before it (`1SELLERBY/ANTON MR`, `NM1HADDAD/SAMIR`). The digit and the title stay. "Anton
+  Sellerby" elsewhere is the same person.
+- A-9, digits: a run of at least four letters that touches a digit is replaced if the case has it as a name
+  elsewhere, or if the detector marks it as `person`. This narrows D-2; IDs of the case still stay.
+- A-10, numbers behind a phone: a phone never takes digits of an amount (`+30 697 555 0142 91.50 EUR`).
+- A-11, separators: between the digits of a phone, card or IBAN, any Unicode dash, a full stop, a slash or
+  up to four spaces count, as far as dates, amounts, IDs and ticket numbers still stay. `+(30)` begins a
+  phone.
+- A-12, more numbers: cards of Diners (30, 36, 38, 39), Discover (644 to 649, 65), UnionPay (62) and
+  Maestro (50, 56 to 58, 63, 67) with the right checksum, all with 14 digits or more. The words of A-4 also
+  are "phone number", mob, ph and fax, and "him", "her" and "them" may stand between.
+- A-13, spreading: a word spreads to lower case only if the detector marked it as `person` somewhere, or
+  A-8 found it. So "LESS PENALTY" no longer takes "the penalty" out of another note.
+- A-14, particles: de, la, del, della, di, da, van, von, der, den, bin, al, el, dos and le between two name
+  words belong to the name. U+2800 and private-use characters are removed like those of A-2. Any error of
+  the detector's answer, also a wrong type, is `DetectorFailed`.
+- Known limits, said in the README: names that are ordinary words, such as Will or Summer, where the
+  model does not see a name; names disguised on purpose (`J o n a s`, `J0nas`, small capitals, combining
+  marks), since who writes a note has no reason to hide a name from us; user names in links; quoted local
+  parts of email addresses; ten digits with a leading 0 that are a claim or batch number are replaced.
 - Known limit: a month as a last name ("Theresa May") stays.
 - Known limit: a ticket number that begins with 00 can be taken for a phone, and is then replaced.
 
