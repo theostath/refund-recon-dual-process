@@ -11,7 +11,7 @@ from collections.abc import Callable
 from decimal import Decimal, InvalidOperation
 from functools import partial
 from pathlib import Path
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 import sqlalchemy as sa
 from pydantic import ValidationError
@@ -22,7 +22,7 @@ from recon.generate import DATA_DIR
 if TYPE_CHECKING:
     from recon.evaluation_live import Ended, Offer, Request
 
-_ACTIONS = ("run", "estimate", "tune", "freeze", "report")
+_ACTIONS = ("run", "estimate", "tune", "freeze", "report", "quality")
 _ARMS = ("system1", "system2", "both", "baseline")
 _MOST_USD = 1_000_000  # anything above is a slip of the finger
 
@@ -67,8 +67,8 @@ def _check_options(parser: argparse.ArgumentParser, args: argparse.Namespace) ->
         parser.error(f"--live does not go with `{args.action}`, which asks no model")
     if args.live and args.max_usd is None:
         parser.error("--live needs --max-usd, the most that this command may spend")
-    if args.action != "report" and (args.json or args.out is not None):
-        parser.error("--json and --out go with `report` only")
+    if args.action not in ("report", "quality") and (args.json or args.out is not None):
+        parser.error("--json and --out go with `report` and `quality` only")
     if args.split == "test":
         for name in ("cases", "model", "effort"):
             if getattr(args, name) is not None:
@@ -281,13 +281,34 @@ def _report(args: argparse.Namespace, settings: Settings) -> int:
         newest = None if session is None else newest_evaluation(session, args.split)
         if session is None or newest is None:
             raise EvaluationError(f"there is no evaluation of the {args.split} split yet")
-        compared = args.split != "test" or _compare_data(args, newest)
+        # Development has nothing to compare with.
+        compared = _compare_data(args, newest) if args.split == "test" else None
         found = evaluate.build_report(
             session, split=args.split, manifest_hash=newest, data_dir=args.data
         )
-    if not compared:
+        found["data_compared"] = compared
+    if compared is False:
         _say("no manifest of this evaluation is there, so the data could not be compared with it")
-    text = json.dumps(found, indent=2) + "\n" if args.json else evaluate.to_markdown(found)
+    return _show(args, found, evaluate.to_markdown)
+
+
+def _quality(args: argparse.Namespace, settings: Settings) -> int:
+    """Show how long calls and cases took, in every evaluation, or write it to a file."""
+    from recon.evaluation_base import EvaluationError, evaluation_settings, reading
+    from recon.evaluation_quality import build_quality, to_markdown
+
+    with reading(evaluation_settings(settings).app_db_path) as session:
+        if session is None:
+            raise EvaluationError("there is no evaluation yet")
+        found = build_quality(session)
+    return _show(args, found, to_markdown)
+
+
+def _show(
+    args: argparse.Namespace, found: dict[str, Any], to_text: Callable[[dict[str, Any]], str]
+) -> int:
+    """Print a report as text or as JSON, or write it to a file."""
+    text = json.dumps(found, indent=2) + "\n" if args.json else to_text(found)
     if args.out is None:
         print(text, end="")
         return 0
@@ -327,6 +348,7 @@ def _handle(parser: argparse.ArgumentParser, args: argparse.Namespace) -> int:
         "tune": _tune,
         "freeze": _freeze,
         "report": _report,
+        "quality": _quality,
     }
     try:
         settings = read_settings()
@@ -387,6 +409,8 @@ def register(subparsers: "argparse._SubParsersAction[argparse.ArgumentParser]") 
         metavar="FILE",
         help="another place for the frozen manifest",
     )
-    parser.add_argument("--json", action="store_true", help="with report: as JSON")
-    parser.add_argument("--out", type=Path, metavar="FILE", help="with report: into a file")
+    parser.add_argument("--json", action="store_true", help="with report or quality: as JSON")
+    parser.add_argument(
+        "--out", type=Path, metavar="FILE", help="with report or quality: into a file"
+    )
     parser.set_defaults(handler=partial(_handle, parser))

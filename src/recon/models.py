@@ -14,9 +14,10 @@ import threading
 import time
 import uuid
 from collections.abc import Callable, Mapping, Sequence
+from contextlib import suppress
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, Literal, NoReturn, cast
+from typing import Any, Literal, cast
 
 import httpx2
 import openai
@@ -32,6 +33,7 @@ from recon._providers import (
     OPENROUTER,
     TYPESAFE,
     BadResponse,
+    CallTooSlow,
     TimedTransport,
     Usage,
     as_json_value,
@@ -50,11 +52,14 @@ from recon.config import RunSnapshot
 CrashPoint = Literal["mid_model_call", "after_response_before_save"]
 LimitName = Literal["budget", "case", "client_day"]
 OutputReason = Literal["cut_off", "schema"]
+Outcome = Literal["answered", "timeout", "http_error", "broken_answer", "no_answer"]
 
 _TYPESAFE_URL = "https://api.typesafe.ai"
 _OPENROUTER_URL = "https://openrouter.ai/api/v1"
 _DAY_SECONDS = 86_400
 _ERROR_CHARS = 500
+_TIME_WAIT_MS = 1_000  # the longest that a paid answer waits for its time to be saved
+_TIMEOUTS = (CallTooSlow, openai.APITimeoutError, typesafe_sdk.TypeSafeAPITimeoutError)
 
 
 # The catalogue (§4, "Choosing the System 2 model")
@@ -320,6 +325,7 @@ class ModelAccess:
         self._record = record
         self._replay_delay_seconds = replay_delay_seconds
         self._clock = clock
+        self._monotonic = monotonic
         self._sleep = sleep
         self._crash = crash
         self._lock = threading.Lock()
@@ -516,31 +522,48 @@ class ModelAccess:
         failure: tuple[str, int | None] | None = None
         refused = False
         body: dict[str, Any] = {}
+        elapsed_ms: int | None = None  # of a live request
+        outcome: Outcome = "no_answer"
         try:
-            received = recorded if replay else self._decoded(send())
+            received = recorded
+            if not replay:
+                asked_at = self._monotonic()
+                try:
+                    response = send()
+                finally:
+                    elapsed_ms = round((self._monotonic() - asked_at) * 1000)
+                outcome = "broken_answer"  # until it proves usable
+                received = self._decoded(response)
             usage = read_usage(request.provider, request.price.input_nusd, received)
             # A provider could repeat a key; it must reach neither the row nor a recording.
             body = cast(dict[str, Any], self._redacted(received))
             check(body)
+            outcome = "answered"
         except BadResponse as error:
             failure = str(error), error.status
         except (openai.APIStatusError, typesafe_sdk.TypeSafeAPIError) as error:
             status = error.status_code if isinstance(error, openai.APIStatusError) else error.status
             usage = read_usage(request.provider, request.price.input_nusd, error.body)
             refused = 400 <= status < 500 and status != 408
+            outcome = "broken_answer" if 200 <= status < 300 else "http_error"
             failure = str(error) + providers_reason(error.body), status
         except Exception as error:
             failure = f"{type(error).__name__}: {error}", None
+            if isinstance(error, _TIMEOUTS):
+                outcome = "timeout"
         self._crash("after_response_before_save", call)
 
         # Raised outside the `except` blocks: the SDK's error holds the request and its key.
         if failure is not None:
-            self._fail(call, request.provider, attempt_id, usage, refused, failure)
+            failed = self._fail(call, request.provider, attempt_id, usage, refused, failure)
+            self._save_time(attempt_id, elapsed_ms, outcome)
+            raise failed
         self._complete(attempt_id, usage, body)
         if not replay:
             with self._lock:
                 self._failures.pop(request.provider, None)
                 self._paused_until.pop(request.provider, None)
+            self._save_time(attempt_id, elapsed_ms, outcome)
             if self._record:
                 self._write_recording(request, call.repeat, body)
         return attempt_id, body, False
@@ -701,8 +724,8 @@ class ModelAccess:
         usage: Usage,
         refused: bool,
         failure: tuple[str, int | None],
-    ) -> NoReturn:
-        """Save a failed attempt, count it towards the pause, and raise."""
+    ) -> ProviderError:
+        """Save a failed attempt, count it towards the pause, and give the error to raise."""
         text, status = failure
         # Redacted before it is cut, so that no part of a key is left at the end.
         text = str(self._redacted(text))[:_ERROR_CHARS]
@@ -716,7 +739,24 @@ class ModelAccess:
                 self._failures[provider] = self._failures.get(provider, 0) + 1
                 if self._failures[provider] >= limits.provider_failures:
                     self._paused_until[provider] = self._clock() + limits.provider_pause_seconds
-        raise error
+        return error
+
+    def _save_time(self, attempt_id: str, elapsed_ms: int | None, outcome: Outcome) -> None:
+        """Save how long the request of an ended attempt took, or go on without it.
+
+        A transaction of its own: a full disk undoes a whole one, and the answer is paid for.
+        """
+        if elapsed_ms is None:
+            return
+        with (
+            suppress(Exception),
+            store.write_session(self._engine, wait_ms=_TIME_WAIT_MS) as session,
+        ):
+            session.execute(
+                sa.insert(store.call_times).values(
+                    attempt_id=attempt_id, elapsed_ms=elapsed_ms, outcome=outcome
+                )
+            )
 
     # Recordings
 

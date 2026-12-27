@@ -54,7 +54,9 @@ _ABSTAINED = frozenset(
 _PROMPTS = ("check.py", "guardrails.py", "system1.py", "system2.py")
 # Changes nothing about a proposal or how it is counted. A new file is frozen until it is named.
 _NOT_FROZEN_FOLDERS = frozenset({"cli", "console", "interfaces"})
-_NOT_FROZEN = frozenset({"audit.py", "clients.py", "outbox.py", "supervisor.py"})
+_NOT_FROZEN = frozenset(
+    {"audit.py", "clients.py", "evaluation_quality.py", "outbox.py", "supervisor.py"}
+)
 
 
 class EvaluationError(Exception):
@@ -676,6 +678,7 @@ def to_markdown(report: Mapping[str, Any]) -> str:
     baselines, log = report["baselines"], report["test_log"]
     four = "correct / wrong / abstained / invalid"
     rules = sorted({rule for arm in arms for rule in arm["limits"]})
+    warning = "**The data could not be compared:** no manifest of this evaluation is there."
     lines = [
         f"# Evaluation of the {report['split']} split",
         "",
@@ -683,6 +686,7 @@ def to_markdown(report: Mapping[str, Any]) -> str:
         f"System 2: {report['model']}, {report['effort']} effort.",
         f"Manifest {report['manifest_hash']}.",
         "",
+        *([warning, ""] if report.get("data_compared") is False else []),
         "## Verdict",
         "",
         *_verdict_lines(report),

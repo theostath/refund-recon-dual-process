@@ -277,6 +277,15 @@ attempts = sa.Table(
     ),
 )
 
+# How long the request of a live attempt took. Without a row it is not known.
+call_times = sa.Table(
+    "call_times",
+    metadata,
+    _text("attempt_id", sa.ForeignKey("attempts.id"), primary_key=True),
+    _integer("elapsed_ms"),
+    _text("outcome"),
+)
+
 guardrail_events = sa.Table(
     "guardrail_events",
     metadata,
@@ -410,10 +419,21 @@ def make_engine(path: Path) -> sa.Engine:
 
 
 @contextmanager
-def write_session(engine: sa.Engine) -> Iterator[Session]:
-    """A transaction that takes the write lock at once; commits, or rolls back on an error."""
+def write_session(engine: sa.Engine, *, wait_ms: int = BUSY_TIMEOUT_MS) -> Iterator[Session]:
+    """A transaction that takes the write lock at once; commits, or rolls back on an error.
+
+    It fails if another writer keeps the lock for longer than `wait_ms`.
+    """
     with Session(engine) as session, session.begin():
-        session.connection().exec_driver_sql("BEGIN IMMEDIATE")
+        connection = session.connection()
+        if wait_ms == BUSY_TIMEOUT_MS:
+            connection.exec_driver_sql("BEGIN IMMEDIATE")
+        else:
+            connection.exec_driver_sql(f"PRAGMA busy_timeout={wait_ms}")
+            try:
+                connection.exec_driver_sql("BEGIN IMMEDIATE")
+            finally:  # the connection goes back to the pool
+                connection.exec_driver_sql(f"PRAGMA busy_timeout={BUSY_TIMEOUT_MS}")
         yield session
 
 
