@@ -10,8 +10,8 @@ interrupted step can run again, so the ledger has its own protection against pos
 twice. Langfuse gets traces and costs of live runs; a full copy stays on this machine. All data is
 synthetic, and no real money moves.
 
-**Status:** the pipeline, the crash demo and the web console work. Still to come: the "ask about
-this case" box, access for other programs (MCP and A2A), the evaluation, and the full
+**Status:** the pipeline, the crash demo, the web console and the MCP server work. Still to come: the
+"ask about this case" box, access for other agents over A2A, the evaluation, and the full
 documentation. See [the intent](specs/intent-refund-reconciliation.md) and
 [the build contract](specs/contract-refund-reconciliation.md).
 
@@ -77,6 +77,39 @@ browser window for the second one.
 | Start a run | Which cases, which System 2 model, how much effort |
 | Worker and ledger | The worker, test crashes, the ledger book, the budget, recorded steps |
 | Audit log | Who did what (`admin` only) |
+
+### Let another program in (MCP)
+
+While `recon serve` runs, its MCP server is at `http://127.0.0.1:8000/mcp`, for programs on this
+computer only. A program needs a token, and belongs to a person whose role limits it:
+
+```powershell
+$env:RECON_DATA_DIR = "var/console"
+uv run recon clients create my-agent --owner demo-operator   # prints the client ID
+uv run recon clients issue CLIENT_ID --interface mcp --scope cases:read --scope investigations:create --scope investigations:read --scope reports:read
+```
+
+`demo-operator` is the username of the owner, here the one that `recon users demo` made. The second command prints the token once; it is valid for
+30 days. Programs that can only sign in with OAuth cannot connect. To connect Claude Code, for example,
+and to take the access away again:
+
+```powershell
+claude mcp add --transport http refunds http://127.0.0.1:8000/mcp --header "Authorization: Bearer TOKEN"
+uv run recon clients revoke CLIENT_ID
+```
+
+| Tool | What it does | Scope |
+|---|---|---|
+| `list_cases` | The cases, and whether each can be started | `cases:read` |
+| `get_case` | What code found in the records of a case | `cases:read` |
+| `start_investigation` | Starts a case and gives a handle at once | `investigations:create` |
+| `get_investigation` | Where it stands, the proposal and the cost | `investigations:read` |
+| `cancel_investigation` | Stops an investigation that this program started | `investigations:create` |
+| `get_report` | The cost of all live calls | `reports:read` |
+
+No program can approve a correction, and none gets the notes or a model's explanation. Each may send
+30 requests a minute, have 3 investigations running and 10 waiting for a person, and spend $0.25 a
+day. In live mode, starting an investigation costs money.
 
 ### When something looks wrong
 
