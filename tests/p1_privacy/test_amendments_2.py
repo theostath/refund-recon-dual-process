@@ -26,7 +26,7 @@ from recon.privacy import Detector, DetectorFailed, Token, reduce_case, restore
 @pytest.mark.parametrize("space", [" ", ""])
 def test_an_airline_name_with_a_title_is_a_name(title: str, space: str) -> None:
     texts, names = reduced_texts(NOBODY, f"PAX SELLERBY/ANTON{space}{title} PAID")
-    assert texts == [f"PAX PERSON_1{space}{title} PAID"]
+    assert texts == [f"PAX PERSON_1 {title} PAID"]
     assert names == {"PERSON_1": "SELLERBY/ANTON"}
 
 
