@@ -1,6 +1,8 @@
 """The limits of a client, at the limit and one past it (section 7, AC-33, AC-35)."""
 
+import gc
 import json
+import weakref
 from collections.abc import Iterator
 from concurrent.futures import ThreadPoolExecutor
 
@@ -48,6 +50,28 @@ def test_the_minute_slides() -> None:
     now += 10
     assert [limit.take("one") for _ in range(29)] == [None] * 29
     assert limit.take("one") == 50
+
+
+def test_quiet_clients_take_no_memory() -> None:
+    from recon.interfaces.auth import RequestLimit
+
+    class ClientId(str):
+        """Text whose end can be noticed."""
+
+    now = 1_000.0
+    limit = RequestLimit(clock=lambda: now)
+    quiet = ClientId("quiet")
+    kept = weakref.ref(quiet)
+    assert limit.take(quiet) is None
+    del quiet
+    now += 59
+    assert limit.take("other") is None
+    gc.collect()
+    assert kept() is not None
+    now += 1
+    assert limit.take("other") is None
+    gc.collect()
+    assert kept() is None
 
 
 def test_the_limit_holds_between_threads() -> None:

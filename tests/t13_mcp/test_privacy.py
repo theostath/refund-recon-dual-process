@@ -62,8 +62,13 @@ def test_the_marker_is_everywhere_but_in_an_answer(world: World) -> None:
     ],
 )
 def test_an_unexpected_error_says_nothing(
-    world: World, monkeypatch: pytest.MonkeyPatch, tool: str, method: str
+    world: World,
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+    tool: str,
+    method: str,
 ) -> None:
+    caplog.set_level(logging.DEBUG)
     agent = world.agent()
     text = f"broken by {MARKER} in {world.folder} with {agent.token}"
 
@@ -75,6 +80,30 @@ def test_an_unexpected_error_says_nothing(
     assert found["code"] == "internal"
     assert "broken" not in found["message"]
     assert "RuntimeError" not in found["message"]
+    assert "RuntimeError" in caplog.text  # its kind and place help whoever runs this
+    assert "broken" not in caplog.text
+
+
+def test_a_gate_that_fails_says_nothing(
+    world: World, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    """Like every other answer it has no length, or the official client would hang (F-21)."""
+    caplog.set_level(logging.DEBUG)
+    agent = world.agent()
+
+    def fail(*_arguments: object, **_named: object) -> None:
+        raise RuntimeError(f"broken by {MARKER} in {world.folder} with {agent.token}")
+
+    monkeypatch.setattr(store, "read_session", fail)
+    answer = agent.send()
+    assert answer.status_code == 500
+    assert "content-length" not in answer.headers
+    found = answer.json()
+    assert (found["jsonrpc"], found["id"]) == ("2.0", None)
+    assert found["error"]["data"] == {"code": "internal"}
+    assert "broken" not in answer.text
+    assert "RuntimeError" in caplog.text
+    assert "broken" not in caplog.text
 
 
 def test_the_token_is_in_no_log_and_no_span(world: World, caplog: pytest.LogCaptureFixture) -> None:

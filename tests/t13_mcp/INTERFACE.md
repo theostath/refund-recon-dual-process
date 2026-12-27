@@ -58,6 +58,7 @@ Checked in this order. A later check only happens if the earlier ones passed.
 | 30 requests a minute | 429 | `rate` |
 | 65,536 bytes, counted as they arrive | 413 | `too_large` |
 | What the SDK refuses: method, `Accept`, JSON, protocol version | 4xx | its own |
+| Anything unexpected in the gate or behind it, such as a database that cannot be read | 500 | `internal`, with the JSON-RPC code -32603; the log has only its kind and place |
 
 - **A missing Origin is fine**, because the token is valid by then. **Cookies and the query are ignored**: a token there, or a person's session, is
   the same as nothing.

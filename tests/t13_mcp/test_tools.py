@@ -236,9 +236,18 @@ def test_arguments_must_be_as_described(shared: World, tool: str) -> None:
     wrong: list[dict[str, object]] = [good | {"MY-OWN-SECRET": "x"}]
     for name in good:
         wrong.append({key: value for key, value in good.items() if key != name})
-        for value in ("", "MY-OWN-SECRET" * 16, 7, None, True, ["MY-OWN-SECRET"], {"a": "b"}):
+        for value in (
+            "",
+            "x" * 201,
+            "MY-OWN-SECRET" * 16,
+            7,
+            None,
+            True,
+            ["MY-OWN-SECRET"],
+            {"a": "b"},
+        ):
             wrong.append(good | {name: value})
-    for arguments in wrong[:25]:
+    for arguments in wrong[:28]:
         found = agent.call(tool, **arguments)
         assert found.code == "invalid", arguments
         assert "MY-OWN-SECRET" not in json.dumps(found.body)
