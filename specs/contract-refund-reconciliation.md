@@ -497,7 +497,7 @@ uv run recon data --check                            # AC-1
 MODEL_MODE=replay uv run recon demo --check          # AC-16
 MODEL_MODE=replay uv run recon demo-a2a --check      # AC-34
 uv run recon telemetry compare-langfuse --run <id>   # AC-9, keys
-uv run recon eval --split test --repeats 3           # AC-14, 19, 22, keys
+uv run recon eval --split test --repeats 3 --live --max-usd 3  # AC-14, 19, 22, keys, costs money
 uv run recon cost --openrouter                       # AC-15, keys
 gh run watch <run-id> --exit-status                  # AC-16
 ```
@@ -527,6 +527,10 @@ AC-29 is checked by reading, and the console also by a browser check.
   T5 owns the list, T10 takes the choice, T11 and T12 offer it.
 - **5.3**, from writing the T6 tests: operators cancel cases, nobody changes their own role, and a
   `book_limit` item can be decided again but not posted past the limit.
+- **5.4**, from writing the T15 tests: a live evaluation needs `--live` and a maximum in dollars, and
+  only prints its estimate without them. A case-run is invalid if Jev failed anywhere in it, also if
+  the flow went on, and after a `workflow_error`. `tests/t15_evaluation/INTERFACE.md` settles what
+  section 10 leaves open.
 
 ### Next, outside this contract
 
