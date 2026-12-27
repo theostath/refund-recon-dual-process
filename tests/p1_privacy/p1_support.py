@@ -102,9 +102,11 @@ def ids_of(case: RefundCase) -> list[str]:
     return [case.id, *texts_of(case)]
 
 
-# What Unicode calls "default ignorable" and `clean_text` keeps (A-2).
+# What Unicode calls "default ignorable" and `clean_text` keeps (A-2), the blank of braille and the
+# characters for private use (A-14).
 _IGNORABLE = re.compile(
-    "[\u034f\u115f\u1160\u17b4\u17b5\u180b-\u180f\u3164\ufe00-\ufe0f\uffa0\U000e0000-\U000e0fff]"
+    "[\u034f\u115f\u1160\u17b4\u17b5\u180b-\u180f\u3164\ufe00-\ufe0f\uffa0\U000e0000-\U000e0fff"
+    "\u2800\ue000-\uf8ff\U000f0000-\U0010ffff]"
 )
 
 

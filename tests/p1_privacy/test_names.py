@@ -322,11 +322,11 @@ def test_only_whole_words_are_replaced() -> None:
     texts, _ = reduced_texts(
         Script("Will Mark Ann"),
         "Will Mark and Ann paid.",
-        "The markdown, a bookmark, marks, Marking, willing, Annual, plan and Mark2 stay.",
+        "The markdown, a bookmark, marks, Marking, willing, Annual, plan and Ann2 stay.",
     )
     assert texts == [
         "PERSON_1 and PERSON_2 paid.",
-        "The markdown, a bookmark, marks, Marking, willing, Annual, plan and Mark2 stay.",
+        "The markdown, a bookmark, marks, Marking, willing, Annual, plan and Ann2 stay.",
     ]
 
 
