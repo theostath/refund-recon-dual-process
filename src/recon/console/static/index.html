@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>Refund check</title>
+<link rel="icon" type="image/svg+xml" href="/static/icon.svg">
+<link rel="stylesheet" href="/static/style.css">
+<script type="module" src="/static/app.js"></script>
+</head>
+<body>
+<a class="skip" href="#main" data-do="skip">Skip to the content</a>
+
+<header id="bar" class="bar" hidden>
+  <a class="brand" href="#/">Refund check</a>
+  <nav id="nav" aria-label="Pages"></nav>
+  <div id="who" class="who"></div>
+  <p id="mode" class="mode"></p>
+</header>
+
+<div id="messages" class="messages">
+  <div id="error" class="message message-bad" role="alert" hidden></div>
+  <div id="done" class="message message-good" role="status" hidden></div>
+</div>
+
+<section id="welcome" class="welcome" hidden>
+  <h1>Refund check</h1>
+  <p>See what happened to each refund case, what it cost, and what waits for a person.</p>
+  <form id="sign-in" method="post" action="/">
+    <label for="username">User name</label>
+    <input id="username" name="username" autocomplete="username" autocapitalize="none" spellcheck="false" required>
+    <label for="password">Password</label>
+    <input id="password" name="password" type="password" autocomplete="current-password" required>
+    <button class="button primary" type="submit">Sign in</button>
+  </form>
+  <p class="quiet">Accounts are made on the command line, with <code>recon users</code>.</p>
+</section>
+
+<main id="main" class="main" tabindex="-1" hidden>
+  <div id="head"></div>
+  <div class="notes">
+    <p id="truth-note" class="note" hidden>This page shows what the models decided, not whether they were right: only the evaluation knows the true answers.</p>
+    <p id="model-note" class="note note-care" hidden>The evaluation tested the default model only, so its verdict says nothing about the other model used here.</p>
+  </div>
+  <div id="view"></div>
+</main>
+
+<dialog id="ask" class="ask" aria-labelledby="ask-title" aria-describedby="ask-text">
+  <h2 id="ask-title"></h2>
+  <p id="ask-text"></p>
+  <div class="buttons">
+    <button id="ask-no" class="button" type="button">Go back</button>
+    <button id="ask-yes" class="button danger" type="button"></button>
+  </div>
+</dialog>
+
+<noscript><p class="welcome">This page needs scripts, which are switched off in this browser.</p></noscript>
+</body>
+</html>
