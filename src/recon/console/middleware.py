@@ -67,7 +67,7 @@ class Gate:
         started = False
         cache = "no-store" if below_api(scope["path"]) else "no-cache"
         # Some machines break answers with a length to what looks like MCP (F-21).
-        no_length = "mcp" in scope["path"].split("/") or _MCP_HEADER in Headers(scope=scope)
+        no_length = "mcp" in scope["path"].lower().split("/") or _MCP_HEADER in Headers(scope=scope)
 
         async def send_with_headers(message: Message) -> None:
             nonlocal started
