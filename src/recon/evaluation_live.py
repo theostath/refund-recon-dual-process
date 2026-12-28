@@ -1,18 +1,18 @@
-"""A live run of the evaluation, which spends real money.
+"""A live run of the evaluation, or of its judge, which spends real money.
 
-`run_live` is the only way to a model call, and it does nothing before `approve` has checked
-everything that must hold. Whatever ends it, the same command goes on: a finished case-run is never
-asked about again.
+`run_live` and `judge_live` are the only ways to a model call, and they do nothing before `approve`
+or `approve_judging` has checked everything that must hold. Whatever ends it, the same command goes
+on: a finished case-run or question is never asked about again.
 """
 
 import logging
 import threading
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from concurrent.futures import ThreadPoolExecutor, wait
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from decimal import Decimal
-from functools import cached_property
+from functools import cached_property, partial
 from pathlib import Path
 from typing import Any
 
@@ -26,28 +26,56 @@ from recon.evaluation_base import (
     BASELINE,
     DEVELOPMENT_NUSD,
     DOLLAR,
+    JUDGE,
     START,
     EvaluationError,
     Left,
     SplitName,
     allowance_nusd,
     baseline_workflow_id,
+    build_manifest,
     differences_text,
     dollars,
     estimate_nusd,
     evaluation_settings,
     find_left,
     is_committed,
+    judge_workflow_id,
     largest_reserve_nusd,
     manifest_differences,
+    manifest_hash,
+    newest,
+    newest_evaluation,
+    read_case_runs,
     read_manifest,
     reading,
     spent,
     spent_everywhere,
 )
+from recon.evaluation_judge import (
+    JUDGED,
+    RULES,
+    Audit,
+    audit_path,
+    draw_audit,
+    first_explanations,
+    judge_responses,
+    read_audit,
+    read_investigated,
+    write_audit_file,
+)
 from recon.facts import RefundCase
 from recon.generate import load_cases
-from recon.models import Call, ModelAccess, ModelError, ProviderPaused
+from recon.hallucinations import Explained, judge_request
+from recon.models import (
+    Call,
+    InvalidCall,
+    ModelAccess,
+    ModelError,
+    ProviderPaused,
+    choose_system2,
+    system1_request,
+)
 from recon.privacy import Detector, Reduced, load_detector, reduce_case
 from recon.service import Service
 from recon.telemetry import start_telemetry
@@ -65,7 +93,7 @@ _OPEN = ("queued", "investigating")
 _QUESTIONS_AT_ONCE = 10
 _POLL_SECONDS = 0.2
 _PROGRESS_SECONDS = 15
-_FINISH_SECONDS = 2  # for the baseline's open calls after Ctrl+C
+_FINISH_SECONDS = 2  # for open calls without a run after Ctrl+C
 _STOP_SECONDS = 60  # a worker stops within 5, but one that is still starting takes longer
 
 
@@ -280,10 +308,7 @@ def _run(
     # The worker counts what is in its own database only.
     ceiling = approved.spent_here_nusd + approved.allowance_nusd
     settings = settings.model_copy(update={"budget_usd": Decimal(ceiling) / DOLLAR})
-    # Warnings can name a case. The report and the last line say what went wrong.
-    for name in (None, "dbos"):
-        logging.getLogger(name).addHandler(logging.NullHandler())
-    logging.getLogger("dbos").propagate = False
+    _silence_logs()
 
     stop = threading.Event()
     service = Service(settings, cases=request.cases)
@@ -306,6 +331,13 @@ def _run(
     finally:
         service.close()
         engine.dispose()
+
+
+def _silence_logs() -> None:
+    """Show no warnings, which can name a case. The last line and the report say what is wrong."""
+    for name in (None, "dbos"):
+        logging.getLogger(name).addHandler(logging.NullHandler())
+    logging.getLogger("dbos").propagate = False
 
 
 def _begin(request: Request, engine: sa.Engine) -> None:
@@ -388,22 +420,38 @@ def _ask_baseline(
     What fails is left for the next command.
     """
     cases = {case.id: case for case in request.cases}
-    limits = request.snapshot.limits
-    down = threading.Event()  # one case used up its attempts, so the others would as well
 
-    def ask(models: RecordedModels, case: RefundCase) -> None:
+    def ask(case: RefundCase, models: ModelAccess) -> None:
         call = Call(
             workflow_id=baseline_workflow_id(request.manifest_hash, case.id),
             purpose=BASELINE,
             settings=request.snapshot,
             case_id=case.id,
         )
-        reduced = reduce_case(case, detector)
-        for attempt in range(limits.model_attempts):
+        ask_notes_only(models, call, reduced=reduce_case(case, detector))
+
+    _ask_each(settings, engine, [partial(ask, cases[i]) for i in case_ids], request.snapshot, stop)
+
+
+def _ask_each(
+    settings: Settings,
+    engine: sa.Engine,
+    questions: Sequence[Callable[[ModelAccess], None]],
+    snapshot: RunSnapshot,
+    stop: threading.Event,
+) -> None:
+    """Ask questions that belong to no run, several at once, each until it is answered.
+
+    What fails is left for the next command.
+    """
+    down = threading.Event()  # one used up its attempts, so the others would as well
+
+    def ask(models: RecordedModels, question: Callable[[ModelAccess], None]) -> None:
+        for attempt in range(snapshot.limits.model_attempts):
             if stop.is_set() or down.is_set():
                 return
             try:
-                ask_notes_only(models, call, reduced=reduced)
+                question(models)
             except ModelError as error:
                 if not error.retryable:
                     return
@@ -419,7 +467,7 @@ def _ask_baseline(
     models = RecordedModels(engine, telemetry, settings)
     pool = ThreadPoolExecutor(_QUESTIONS_AT_ONCE)
     try:
-        futures = [pool.submit(ask, models, cases[i]) for i in case_ids]
+        futures = [pool.submit(ask, models, question) for question in questions]
         # In short waits, because on Windows a signal does not end a wait.
         while not stop.is_set() and wait(futures, _POLL_SECONDS).not_done:
             pass
@@ -498,3 +546,270 @@ def _score(request: Request, settings: Settings, engine: sa.Engine) -> None:
             telemetry.record_score(trace_id=trace_id, name="outcome", value=label, repeat=repeat)
     finally:
         telemetry.close()
+
+
+# The judge
+
+
+@dataclass(frozen=True)
+class JudgeRequest:
+    """What was asked for on the command line."""
+
+    split: SplitName
+    data_dir: Path
+    max_nusd: int | None  # `None`: not live
+
+
+@dataclass(frozen=True)
+class _Question:
+    """The request about one explanation; turn 1 is the one with a planted sentence."""
+
+    call: Call
+    explained: Explained
+    reserve_nusd: int
+    answered: bool
+
+    def ask(self, models: ModelAccess) -> None:
+        """Ask it. The answer is saved with the attempt."""
+        ask_judge(models, self.call, explained=self.explained)
+
+
+@dataclass(frozen=True)
+class Judging:
+    """What the judge has still to be asked, what that can cost, and what may be spent on it."""
+
+    manifest_hash: str
+    rules: str
+    snapshot: RunSnapshot
+    proposals: int
+    left: tuple[_Question, ...]
+    audit: Audit | None  # only for development
+    allowance_nusd: int
+    budget_left_nusd: int
+    spent_here_nusd: int
+
+    @property
+    def needed_nusd(self) -> int:
+        """The reserves of all calls that are left, so that none of them can hit the maximum."""
+        return sum(question.reserve_nusd for question in self.left)
+
+    @property
+    def least_max_usd(self) -> str:
+        """The least maximum that is enough, rounded up."""
+        return f"{Decimal(-(-self.needed_nusd // 1_000)) / 1_000_000:.6f}"
+
+    @property
+    def not_judged(self) -> int:
+        """How many proposals have a call that is left."""
+        return len({question.call.workflow_id for question in self.left})
+
+
+def ask_judge(models: ModelAccess, call: Call, *, explained: Explained) -> None:
+    """Ask Jev about the sentences of one explanation, whose case is reduced."""
+    state, questions = _judge_parts(explained)
+    models.ask_system1(call, state=state, questions=questions)
+
+
+def _judge_parts(explained: Explained) -> tuple[dict[str, Any], dict[str, Any]]:
+    """The state and questions. The names behind the placeholders are not even read."""
+    state, questions = judge_request(
+        Reduced(explained.case, {}), explained.opened, explained.sentences
+    )
+    return state, dict(questions)
+
+
+def _judged_as(
+    session: sa.orm.Session, request: JudgeRequest, settings: Settings, evaluation: str
+) -> tuple[RunSnapshot, str]:
+    """The settings of an evaluation and the hash of the judge's rules, if nothing has changed."""
+    columns = store.runs.c
+    query = (
+        sa.select(columns.snapshot)
+        .where(columns.manifest_hash == evaluation, columns.split == request.split)
+        .limit(1)
+    )
+    system2 = session.scalars(query).one()["system2"]
+    now = settings.snapshot().model_copy(update={"mode": "live", "reduce_personal_data": True})
+    changed = EvaluationError(
+        f"the program, the settings or the data have changed since the newest evaluation of the "
+        f"{request.split} split, so it can no longer be judged; run the evaluation again"
+    )
+    try:
+        snapshot = choose_system2(now, system2["model"], system2["effort"])
+    except InvalidCall:
+        raise changed from None
+    manifest = build_manifest(snapshot, data_dir=request.data_dir)
+    if manifest_hash(manifest) != evaluation:
+        raise changed
+    return snapshot, manifest["sources"][RULES]
+
+
+def _with_planted(explained: Sequence[Explained], audit: Audit) -> list[Explained]:
+    """The explanations that have a planted sentence, with it in the place of its original."""
+    by_place = {(one.run_id, one.case_id): one for one in explained}
+    found = []
+    for planted in audit.sentences:
+        one = by_place.get((planted.run_id, planted.case_id))
+        if planted.planted is not None and one is not None:
+            before, after = one.sentences[: planted.number - 1], one.sentences[planted.number :]
+            found.append(replace(one, sentences=(*before, planted.text, *after)))
+    return found
+
+
+def offer_judging(request: JudgeRequest, settings: Settings) -> Judging:
+    """What is left to judge in the newest evaluation of a split. It only reads."""
+    ours = evaluation_settings(settings)
+    with reading(ours.app_db_path) as session:
+        evaluation = None
+        if session is not None:
+            evaluation = newest_evaluation(session, request.split, only_reduced=True)
+        if session is None or evaluation is None:
+            raise EvaluationError(
+                f"there is no evaluation of the {request.split} split with reduced data yet"
+            )
+        snapshot, rules = _judged_as(session, request, settings, evaluation)
+        runs = newest(read_case_runs(session, request.split, evaluation)).values()
+        if any(run.status == "unfinished" for run in runs):
+            raise EvaluationError(
+                f"the evaluation of the {request.split} split has unfinished case-runs; "
+                "`recon eval run` goes on with them, and then it can be judged"
+            )
+        explained = [
+            one.explained
+            for one in first_explanations(read_investigated(session, request.split, evaluation))
+        ]
+        answered = judge_responses(session, request.split, evaluation)
+        here = spent(session).nusd
+
+    audit = None
+    asked = [(0, one) for one in explained]
+    if request.split == "development":
+        audit = read_audit(audit_path(ours.data_dir, evaluation))
+        if audit is None:
+            truth = truth_of("development", request.data_dir)
+            cancelled_by = {case_id: row.cancelled_by for case_id, row in truth.items()}
+            audit = draw_audit(explained, cancelled_by, manifest_hash=evaluation, rules=rules)
+        asked += [(1, one) for one in _with_planted(explained, audit)]
+
+    questions = []
+    for turn, one in asked:
+        call = Call(
+            workflow_id=judge_workflow_id(request.split, evaluation, one.run_id, one.case_id),
+            purpose=JUDGE,
+            settings=snapshot,
+            turn=turn,
+            case_id=one.case_id,
+        )
+        sent = system1_request(snapshot.system1.model, *_judge_parts(one))
+        saved_hash, _ = answered.get((call.workflow_id, turn), (None, None))
+        questions.append(_Question(call, one, sent.reserve_nusd, saved_hash == sent.request_hash))
+
+    total, on_test = spent_everywhere(settings.data_dir)
+    budget_left = allowance_nusd(
+        request.split,
+        budget_nusd=settings.budget_nusd,
+        max_nusd=settings.budget_nusd,
+        spent_nusd=total.nusd,
+        spent_on_test_nusd=on_test,
+    )
+    limit = request.max_nusd
+    return Judging(
+        manifest_hash=evaluation,
+        rules=rules,
+        snapshot=snapshot,
+        proposals=len(explained),
+        left=tuple(question for question in questions if not question.answered),
+        audit=audit,
+        allowance_nusd=budget_left if limit is None else min(budget_left, limit),
+        budget_left_nusd=budget_left,
+        spent_here_nusd=here,
+    )
+
+
+def approve_judging(request: JudgeRequest, settings: Settings) -> Judging:
+    """Everything that must hold before the judge is asked, or `EvaluationError` with the reason.
+
+    It only reads, so that a refusal changes nothing.
+    """
+    if request.max_nusd is None or request.max_nusd <= 0:
+        raise EvaluationError("real calls need --live and --max-usd")
+    if settings.model_mode != "live":
+        raise EvaluationError("MODEL_MODE is replay, and --live asks the real model")
+    key = stripped_key(settings.typesafe_api_key)
+    if key is None or not usable_key(key):
+        raise EvaluationError(
+            "--live needs a usable TYPESAFE_API_KEY, in the environment or in .env"
+        )
+    found = offer_judging(request, settings)
+    if found.needed_nusd <= found.allowance_nusd:
+        return found
+    text = f"the calls can cost {dollars(found.needed_nusd)}, and this command may spend "
+    text += f"{dollars(found.allowance_nusd)}; "
+    if found.needed_nusd <= found.budget_left_nusd:
+        raise EvaluationError(f"{text}the least that would do is --max-usd {found.least_max_usd}")
+    text += f"no --max-usd would do, as {dollars(found.budget_left_nusd)} is left of the budget of "
+    text += dollars(settings.budget_nusd)
+    if request.split == "development":
+        text += f" and the {dollars(DEVELOPMENT_NUSD)} for development"
+    raise EvaluationError(text)
+
+
+def judge_live(
+    request: JudgeRequest, settings: Settings, *, say: Callable[[str], None]
+) -> tuple[Judging, bool]:
+    """Ask the judge what is left. Gives what is still left then, and whether it was stopped.
+
+    As with `run_live`, the program must then end itself with `os._exit`.
+    """
+    approve_judging(request, settings)
+    ours = evaluation_settings(settings)
+    try:
+        if running_worker(ours) is not None:
+            raise WorkerRunning
+        with _only_worker(ours.model_copy(update={"data_dir": ours.data_dir / "command"})):
+            if running_worker(ours) is not None:
+                raise WorkerRunning
+            # Again, since another command may have ended just now.
+            approved = approve_judging(request, settings)
+            stopped = _judge(request, ours, approved, say)
+            return offer_judging(request, settings), stopped
+    except WorkerRunning:
+        raise EvaluationError("another evaluation or worker is running on this folder") from None
+
+
+def _judge(
+    request: JudgeRequest, settings: Settings, approved: Judging, say: Callable[[str], None]
+) -> bool:
+    """Save the sentences of the audit, and then ask. Says whether it was stopped."""
+    ceiling = approved.spent_here_nusd + approved.allowance_nusd
+    settings = settings.model_copy(update={"budget_usd": Decimal(ceiling) / DOLLAR})
+    _silence_logs()
+    if approved.audit is not None and approved.audit.sentences:
+        path = audit_path(settings.data_dir, approved.manifest_hash)
+        if not path.exists():
+            write_audit_file(path, approved.audit)
+
+    stop = threading.Event()
+    engine = store.make_engine(settings.app_db_path)
+    try:
+        with _stop_on_signals(stop):
+            store.init_db(engine)
+            with store.write_session(engine) as session:
+                store.write_audit(
+                    session,
+                    actor=_ACTOR,
+                    action=JUDGED,
+                    target=approved.manifest_hash,
+                    detail={
+                        "split": request.split,
+                        "rules": approved.rules,
+                        "max_nusd": request.max_nusd,
+                    },
+                )
+            if approved.left:
+                say(f"Asking Jev {len(approved.left)} times. Ctrl+C stops.")
+                asks = [question.ask for question in approved.left]
+                _ask_each(settings, engine, asks, approved.snapshot, stop)
+            return stop.is_set()
+    finally:
+        engine.dispose()

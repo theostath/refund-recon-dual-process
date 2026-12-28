@@ -1,13 +1,14 @@
 """`recon eval`: measure the three arms, tune, freeze and report (section 10 of the contract).
 
-Without `--live` nothing here asks a model, and `run` only says what it would cost.
+Without `--live` nothing here asks a model, and `run` and `judge` only say what it would cost.
 """
 
 import argparse
+import io
 import json
 import os
 import sys
-from collections.abc import Callable
+from collections.abc import Callable, Iterator, Mapping
 from decimal import Decimal, InvalidOperation
 from functools import partial
 from pathlib import Path
@@ -20,9 +21,11 @@ from recon.config import RunSnapshot, Settings, load_settings
 from recon.generate import DATA_DIR
 
 if TYPE_CHECKING:
-    from recon.evaluation_live import Ended, Offer, Request
+    from recon.evaluation_judge import Audit
+    from recon.evaluation_live import Ended, Judging, Offer, Request
+    from recon.hallucinations import Label
 
-_ACTIONS = ("run", "estimate", "tune", "freeze", "report", "quality")
+_ACTIONS = ("run", "estimate", "tune", "freeze", "report", "quality", "judge", "label")
 _ARMS = ("system1", "system2", "both", "baseline")
 _MOST_USD = 1_000_000  # anything above is a slip of the finger
 
@@ -63,8 +66,10 @@ def _check_options(parser: argparse.ArgumentParser, args: argparse.Namespace) ->
     """Exit with code 2 for options that do not go together or are not offered."""
     from recon.models import SYSTEM2_MODELS
 
-    if args.live and args.action != "run":
+    if args.live and args.action not in ("run", "judge"):
         parser.error(f"--live does not go with `{args.action}`, which asks no model")
+    if args.action == "label" and args.split == "test":
+        parser.error("the sentences to label are from the development split only")
     if args.live and args.max_usd is None:
         parser.error("--live needs --max-usd, the most that this command may spend")
     if args.action not in ("report", "quality") and (args.json or args.out is not None):
@@ -299,15 +304,177 @@ def _report(args: argparse.Namespace, settings: Settings) -> int:
 
 
 def _quality(args: argparse.Namespace, settings: Settings) -> int:
-    """Show how long calls and cases took, in every evaluation, or write it to a file."""
+    """Show latency and hallucinations of every evaluation, or write them to a file."""
     from recon.evaluation_base import EvaluationError, evaluation_settings, reading
     from recon.evaluation_quality import build_quality, to_markdown
 
-    with reading(evaluation_settings(settings).app_db_path) as session:
+    ours = evaluation_settings(settings)
+    with reading(ours.app_db_path) as session:
         if session is None:
             raise EvaluationError("there is no evaluation yet")
-        found = build_quality(session)
+        found = build_quality(session, folder=ours.data_dir)
     return _show(args, found, to_markdown)
+
+
+def _judge(args: argparse.Namespace, settings: Settings) -> int:
+    """Say what judging the newest evaluation can cost, or with `--live` do what is left of it."""
+    from recon.evaluation_base import dollars
+    from recon.evaluation_live import JudgeRequest, approve_judging, judge_live, offer_judging
+
+    request = JudgeRequest(args.split, args.data, args.max_usd if args.live else None)
+    if not args.live:
+        found = offer_judging(request, settings)
+        _tell_judging(args.split, found)
+        print(f"The budget leaves {dollars(found.allowance_nusd)} for this split.")
+        print("Nothing was asked.", end=" ")
+        if found.left:
+            print(f"Real calls cost money; for them, add --live --max-usd {found.least_max_usd}.")
+        else:
+            print("Nothing is left to ask.")
+        return 0
+
+    _tell_judging(args.split, approve_judging(request, settings))
+    try:
+        left, stopped = judge_live(request, settings, say=partial(print, flush=True))
+        code = _tell_judged(left, stopped)
+    except Exception as error:
+        code = _explain(error)
+    sys.stdout.flush()
+    sys.stderr.flush()
+    os._exit(code)  # a model call that does not answer would keep the process alive
+
+
+def _tell_judging(split: str, found: "Judging") -> None:
+    """Say what is left to judge and what it can cost."""
+    from recon.evaluation_base import dollars
+
+    print(f"The first explanations of System 2 in the {split} split: {found.proposals}.")
+    print(f"Left to ask: {len(found.left)} requests, at most {dollars(found.needed_nusd)}.")
+
+
+def _tell_judged(left: "Judging", stopped: bool) -> int:
+    """Say what is still left, and give the exit code."""
+    if not left.left:
+        print("Complete. `recon eval quality` shows the results.")
+        if left.audit is not None and any(one.label is None for one in left.audit.sentences):
+            print("Its audit needs a person: `recon eval label`.")
+        return 0
+    _say(
+        f"{'stopped' if stopped else 'not complete'}: {left.not_judged} proposal(s) not judged; "
+        "the same command goes on, and what is finished is not paid for again"
+    )
+    return 1
+
+
+_LABELS: dict[str, "Label"] = {"s": "supported", "n": "not_supported", "f": "no_statement"}
+_KEYS = "s = supported, n = not supported, f = states no fact, q = stop: "
+
+
+def _label(_args: argparse.Namespace, settings: Settings) -> int:
+    """Let a person label the sentences of the audit, without a hint about any of them."""
+    from recon.evaluation_base import evaluation_settings
+    from recon.evaluation_judge import audit_path, save_label
+    from recon.hallucinations import AUDIT_PLANTED, AUDIT_REAL
+
+    audit, states = _read_labelling(settings)
+    if isinstance(sys.stdout, io.TextIOWrapper):
+        sys.stdout.reconfigure(errors="replace")  # a console may not have every letter
+    size = len(audit.sentences)
+    planted = sum(one.planted is not None for one in audit.sentences)
+    if (size - planted, planted) != (AUDIT_REAL, AUDIT_PLANTED):
+        print(
+            f"There are fewer sentences than planned: {size - planted} real of {AUDIT_REAL}, and "
+            f"{planted} with a planted mistake of {AUDIT_PLANTED}."
+        )
+    print("Is each sentence supported by the evidence above it? Look at every fact that it states.")
+    path = audit_path(evaluation_settings(settings).data_dir, audit.manifest_hash)
+    for place, one in enumerate(audit.sentences):
+        if audit.sentences[place].label is not None:
+            continue
+        print(f"\n{'=' * 80}\nSentence {place + 1} of {size}\n\nEvidence:")
+        print("\n".join(_readable(states[one.run_id, one.case_id])))
+        print(f"\nSentence {place + 1}:\n\n    {_printable(one.text)}\n")
+        answer = _ask_label()
+        if answer is None:
+            break
+        audit = save_label(path, one.id, answer)
+    print(f"\n{sum(one.label is not None for one in audit.sentences)} of {size} have a label.")
+    return 0
+
+
+def _ask_label() -> "Label | None":
+    """The label that the person types; `None` to stop, also at the end of the input."""
+    while True:
+        print(_KEYS, end="", flush=True)
+        line = sys.stdin.readline()
+        answer = line.strip().lower()
+        if not line or answer == "q":
+            return None
+        if answer in _LABELS:
+            return _LABELS[answer]
+        print("Please type one of the letters.")
+
+
+def _read_labelling(settings: Settings) -> tuple["Audit", dict[tuple[str, str], dict[str, Any]]]:
+    """The audit of the newest evaluation of development, and the evidence for its sentences."""
+    from recon.evaluation_base import (
+        EvaluationError,
+        evaluation_settings,
+        newest_evaluation,
+        reading,
+    )
+    from recon.evaluation_judge import (
+        audit_path,
+        first_explanations,
+        read_audit,
+        read_investigated,
+    )
+    from recon.hallucinations import judge_request
+    from recon.privacy import Reduced
+
+    ours = evaluation_settings(settings)
+    with reading(ours.app_db_path) as session:
+        newest = None
+        if session is not None:
+            newest = newest_evaluation(session, "development", only_reduced=True)
+        audit = read_audit(audit_path(ours.data_dir, newest)) if newest else None
+        if session is None or newest is None or audit is None:
+            raise EvaluationError(
+                "there are no sentences to label yet; `recon eval judge --live` draws them"
+            )
+        found = first_explanations(read_investigated(session, "development", newest))
+    states = {}
+    for one in (each.explained for each in found):
+        state, _ = judge_request(Reduced(one.case, {}), one.opened, ())
+        del state["sentences"]
+        states[one.run_id, one.case_id] = state
+    if not {(one.run_id, one.case_id) for one in audit.sentences} <= states.keys():
+        raise EvaluationError("the database does not have every explanation of the audit")
+    return audit, states
+
+
+def _printable(value: object) -> str:
+    """A value for the terminal, without characters that could control it."""
+    from recon.guardrails import clean_text
+
+    # A text with several lines must not look like the next field.
+    return "-" if value is None else clean_text(str(value)).replace("\n", "\n        | ")
+
+
+def _readable(value: Any, indent: int = 2) -> Iterator[str]:  # noqa: ANN401 - JSON
+    """A JSON object or list as indented lines."""
+    space = " " * indent
+    items = value.items() if isinstance(value, Mapping) else (("-", item) for item in value)
+    for name, item in items:
+        label = name if name == "-" else f"{name}:"
+        if isinstance(item, Mapping | list) and item:
+            if all(isinstance(one, str) for one in item) and isinstance(item, list):
+                yield f"{space}{label} {', '.join(map(_printable, item))}"
+                continue
+            yield f"{space}{label}"
+            yield from _readable(item, indent + 2)
+        else:
+            yield f"{space}{label} {'-' if item in ([], {}) else _printable(item)}"
 
 
 def _show(
@@ -356,6 +523,8 @@ def _handle(parser: argparse.ArgumentParser, args: argparse.Namespace) -> int:
         "freeze": _freeze,
         "report": _report,
         "quality": _quality,
+        "judge": _judge,
+        "label": _label,
     }
     try:
         settings = read_settings()
@@ -377,7 +546,8 @@ def register(subparsers: "argparse._SubParsersAction[argparse.ArgumentParser]") 
         "eval",
         help="measure the systems on cases with known answers; --live costs money",
         description="Measure the systems on cases with known answers. Without --live no model is "
-        "asked, and `run` only says what it would cost.",
+        "asked, and `run` and `judge` only say what it would cost. `judge` asks Jev whether what "
+        "System 2 wrote is supported, and `label` lets a person check Jev.",
     )
     parser.add_argument(
         "action", nargs="?", choices=_ACTIONS, default="run", help="default: %(default)s"

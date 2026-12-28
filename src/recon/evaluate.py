@@ -46,6 +46,7 @@ from recon.evaluation_base import (
     case_run_costs,
     newest,
     newest_evaluation,
+    of_judge,
     read_case_runs,
     spent,
 )
@@ -570,6 +571,7 @@ def build_report(
     known = arms == ARMS and not any(left.values())
     questions = [baseline_workflow_id(manifest_hash, case.id) for case in in_split]
     asked = spent(session, store.attempts.c.workflow_id.in_(questions))
+    asked += spent(session, of_judge(split, manifest_hash))
     system2 = RunSnapshot.model_validate(every_run[-1].snapshot).system2
     return {
         "split": split,

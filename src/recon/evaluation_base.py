@@ -37,6 +37,7 @@ ARMS: tuple[Arm, ...] = get_args(Arm)
 LABELS: tuple[Label, ...] = get_args(Label)
 REPEATS = 3  # the rule needs three runs of each case
 BASELINE = "baseline"  # what the third baseline is called among the arms, and its purpose
+JUDGE = "judge"  # the purpose of calls about a case-run that are not part of it
 START = store.EVALUATION_START
 DOLLAR = 1_000_000_000  # in nano-dollars
 DEVELOPMENT_NUSD = 2 * DOLLAR
@@ -238,6 +239,18 @@ def baseline_responses(session: Session, manifest_hash: str) -> dict[str, dict[s
     return {str(row.case_id): row.response for row in session.execute(query)}
 
 
+def judge_workflow_id(split: str, manifest_hash: str, run_id: str, case_id: str) -> str:
+    """The workflow ID of the judge's requests about the first proposal of a case-run."""
+    return f"{JUDGE}:{split}:{manifest_hash}:{run_id}:{case_id}"
+
+
+def of_judge(split: str, manifest_hash: str | None = None) -> sa.ColumnElement[bool]:
+    """Condition: a call of the judge about an evaluation, or about any of the split."""
+    columns = store.attempts.c
+    start = f"{JUDGE}:{split}:" + ("" if manifest_hash is None else f"{manifest_hash}:")
+    return sa.and_(columns.purpose == JUDGE, columns.workflow_id.startswith(start, autoescape=True))
+
+
 # Money
 
 
@@ -288,7 +301,7 @@ def case_run_costs(
     query = (
         sa.select(columns.run_id, columns.case_id, *_sums())
         .join(store.runs, store.runs.c.id == columns.run_id)
-        .where(columns.mode == "live", _of_split(split, manifest_hash))
+        .where(columns.mode == "live", columns.purpose != JUDGE, _of_split(split, manifest_hash))
         .group_by(columns.run_id, columns.case_id)
     )
     return {(row[0], row[1]): Spent(*row[2:]) for row in session.execute(query)}
@@ -298,7 +311,8 @@ def _is_of_test() -> sa.ColumnElement[bool]:
     """Condition: an attempt of the test split.
 
     A baseline question has no run, so it counts by its case, once that ran in the test split.
-    Until then it counts as development, whose limit is the lower one.
+    Until then it counts as development, whose limit is the lower one. A call of the judge says
+    its split itself.
     """
     columns = store.attempts.c
     test_runs = sa.select(store.runs.c.id).where(_of_split("test", None))
@@ -306,6 +320,7 @@ def _is_of_test() -> sa.ColumnElement[bool]:
     return sa.or_(
         sa.and_(columns.run_id.is_not(None), columns.run_id.in_(test_runs)),
         sa.and_(columns.purpose == BASELINE, columns.case_id.in_(test_cases)),
+        of_judge("test"),
     )
 
 

@@ -292,6 +292,31 @@ def _within_size(content: bytes) -> bytes:
     return content
 
 
+def system1_request(
+    model: str, state: str | Mapping[str, Any] | Sequence[Any], questions: Mapping[str, Any]
+) -> _Request:
+    """The request that `ask_system1` sends; its reserve is known before anything is asked."""
+    price = SYSTEM1_PRICES.get(model)
+    if price is None:
+        raise InvalidCall(f"System 1 model {model!r} has no price")
+    if not questions:
+        raise InvalidCall("there are no questions")
+    for name, question in questions.items():
+        if not isinstance(question, Choice | Noul) or (
+            isinstance(question, Choice) and not question.criteria
+        ):
+            raise InvalidCall(f"question {name!r} is not a usable Choice or Noul")
+    try:
+        content = to_json(
+            {"state": state, "model": model, "questions": dict(questions)},
+            fallback=as_json_value,
+            inf_nan_mode="strings",
+        )
+    except (TypeError, ValueError):
+        raise InvalidCall("the request cannot be written as JSON") from None
+    return _Request(TYPESAFE, model, price, _within_size(content), max_tokens=0)
+
+
 # Access
 
 
@@ -376,25 +401,7 @@ class ModelAccess:
     ) -> System1Answer:
         """Ask Jev the questions about `state`."""
         model = call.settings.system1.model
-        price = SYSTEM1_PRICES.get(model)
-        if price is None:
-            raise InvalidCall(f"System 1 model {model!r} has no price")
-        if not questions:
-            raise InvalidCall("there are no questions")
-        for name, question in questions.items():
-            if not isinstance(question, Choice | Noul) or (
-                isinstance(question, Choice) and not question.criteria
-            ):
-                raise InvalidCall(f"question {name!r} is not a usable Choice or Noul")
-        try:
-            content = to_json(
-                {"state": state, "model": model, "questions": dict(questions)},
-                fallback=as_json_value,
-                inf_nan_mode="strings",
-            )
-        except (TypeError, ValueError):
-            raise InvalidCall("the request cannot be written as JSON") from None
-        request = _Request(TYPESAFE, model, price, _within_size(content), max_tokens=0)
+        request = system1_request(model, state, questions)
 
         def send() -> httpx2.Response:
             assert self._typesafe is not None  # noqa: S101 - `_check_key` ran first

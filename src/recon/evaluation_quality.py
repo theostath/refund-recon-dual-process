@@ -1,13 +1,15 @@
-"""The quality report over every evaluation: so far, how long calls and cases took.
+"""The quality report over every evaluation: how long calls and cases took, and hallucinations.
 
-It only reads what was measured, so the manifest does not freeze it.
-`tests/p3_quality/INTERFACE.md` gives the exact behaviour.
+It only reads what was measured, so the manifest does not freeze it. What counts as a hallucination
+is in `recon.hallucinations`, which is frozen. `tests/p3_quality/INTERFACE.md` and
+`tests/p4_hallucinations/INTERFACE.md` give the exact behaviour.
 """
 
 from collections import Counter, defaultdict
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from itertools import accumulate
+from pathlib import Path
 from typing import Any, TypedDict
 
 import sqlalchemy as sa
@@ -18,15 +20,38 @@ from recon.evaluation_base import (
     ARM_NAMES,
     ARMS,
     BASELINE,
+    JUDGE,
     CaseRun,
     EvaluationError,
     SplitName,
+    _of,
     _table,
     baseline_workflow_id,
+    judge_workflow_id,
     read_case_runs,
 )
-
-JUDGE = "judge"  # the purpose of calls about a case-run that are not part of it
+from recon.evaluation_judge import (
+    Audit,
+    Investigated,
+    audit_path,
+    audited_workflow_id,
+    first_explanations,
+    judge_responses,
+    judged_rules,
+    read_audit,
+    read_investigated,
+    read_probabilities,
+    was_judged,
+)
+from recon.hallucinations import (
+    KINDS,
+    LEAST_SHARE,
+    Kind,
+    count_output,
+    is_no_statement,
+    is_unsupported,
+    wilson,
+)
 
 _FAILURES = {
     "http_error": "HTTP errors",
@@ -178,6 +203,9 @@ def _read_evaluations(session: Session) -> list[_Evaluation]:
             split = "test" if call.workflow_id in in_test else "development"
             manifest_hash = call.workflow_id.split(":")[1]
             evaluation = found.get((split, manifest_hash))
+        elif call.run_id is None and call.purpose == JUDGE:
+            split, manifest_hash = [*call.workflow_id.split(":"), "", ""][1:3]
+            evaluation = found.get((split, manifest_hash))
         if evaluation is not None:
             evaluation.calls.append(call)
     return [evaluation for evaluation in found.values() if evaluation.calls]
@@ -262,15 +290,179 @@ def _latency(session: Session, evaluation: _Evaluation) -> dict[str, Any]:
     }
 
 
+# Hallucinations
+
+_WITH_SYSTEM2 = ("system2", "both")  # the only ones that write text
+
+
+def _part(outputs: Sequence[tuple[Investigated, str]]) -> dict[str, Any]:
+    """The figures of the first or the final outputs of an arm."""
+    wrong: Counter[str] = Counter()
+    of: Counter[str] = Counter()
+    found = with_any = 0
+    for one, which in outputs:
+        if one.case is None or one.outputs is None:
+            continue
+        output = one.outputs.first if which == "first" else one.outputs.final
+        # Without an output, and after the last one, every call still belongs to the case-run.
+        calls = output if which == "first" and output is not None else one.outputs
+        counts: dict[Kind, tuple[int, int]] = {"tool_call": (calls.foreign_calls, calls.calls)}
+        if output is not None:
+            found += 1
+            counts.update(count_output(output, one.case))
+            with_any += any(unsupported for unsupported, _ in counts.values())
+        for kind, (unsupported, all_of_it) in counts.items():
+            wrong[kind] += unsupported
+            of[kind] += all_of_it
+    return {
+        "outputs": found,
+        "with_any": with_any,
+        "kinds": {kind: {"unsupported": wrong[kind], "of": of[kind]} for kind in KINDS},
+    }
+
+
+def _arm(name: str, investigated: Sequence[Investigated]) -> dict[str, Any]:
+    """What code counts in the case-runs of one arm."""
+    measured = [one.outputs for one in investigated if one.outputs is not None]
+    return {
+        "arm": name,
+        "case_runs": len(investigated),
+        "without_output": sum(outputs.first is None for outputs in measured),
+        "not_measured": len(investigated) - len(measured),
+        **{which: _part([(one, which) for one in investigated]) for which in ("first", "final")},
+    }
+
+
+def _share(count: int, of: int) -> dict[str, Any]:
+    """A share as two counts, with its interval."""
+    low, high = wilson(count, of) or (None, None)
+    return {"count": count, "of": of, "low": low, "high": high}
+
+
+def _audit_figures(session: Session, audit: Audit) -> dict[str, Any]:
+    """How Jev's answers compare with the labels of the person."""
+    investigated = read_investigated(session, "development", audit.manifest_hash)
+    explained = {
+        (one.explained.run_id, one.explained.case_id): one.explained
+        for one in first_explanations(investigated)
+    }
+    responses = judge_responses(session, "development", audit.manifest_hash)
+    judged = 0
+    flagged: dict[bool, list[bool]] = {True: [], False: []}  # by whether the person finds it wrong
+    for sentence in audit.sentences:
+        about = explained.get((sentence.run_id, sentence.case_id))
+        answers = about and read_probabilities(
+            responses, audited_workflow_id(audit, sentence), 1 if sentence.planted else 0, about
+        )
+        if not answers or not 1 <= sentence.number <= len(answers):
+            continue
+        judged += 1
+        if sentence.label is not None:
+            flag = is_unsupported(answers[sentence.number - 1])
+            flagged[sentence.label == "not_supported"].append(flag)
+    planted = sum(sentence.planted is not None for sentence in audit.sentences)
+    labelled = sum(sentence.label is not None for sentence in audit.sentences)
+    detected = _share(sum(flagged[True]), len(flagged[True]))
+    alarms = _share(sum(flagged[False]), len(flagged[False]))
+    return {
+        "manifest_hash": audit.manifest_hash,
+        "real": len(audit.sentences) - planted,
+        "planted": planted,
+        "labelled": labelled,
+        "judged": judged,
+        "detected": detected,
+        "false_alarms": alarms,
+        "passed": labelled == judged == len(audit.sentences)
+        and None not in (detected["low"], alarms["high"])
+        and detected["low"] >= LEAST_SHARE
+        and 1 - alarms["high"] >= LEAST_SHARE,
+    }
+
+
+def _read_audits(folder: Path | None, evaluations: Sequence[_Evaluation]) -> list[Audit]:
+    """The audits of the evaluations of development, the newest evaluation first."""
+    if folder is None:
+        return []
+    hashes = [one.manifest_hash for one in evaluations if one.split == "development"]
+    audits = [read_audit(audit_path(folder, manifest_hash)) for manifest_hash in hashes]
+    return [audit for audit in audits if audit is not None]
+
+
+def _judge_figures(
+    session: Session,
+    evaluation: _Evaluation,
+    investigated: Sequence[Investigated],
+    *,
+    passed: bool,
+) -> dict[str, Any] | None:
+    """What Jev says about the first explanations; its rates only after an audit that passed."""
+    split, manifest_hash = evaluation.split, evaluation.manifest_hash
+    if not was_judged(session, split, manifest_hash):
+        return None
+    responses = judge_responses(session, split, manifest_hash)
+    proposals = not_judged = left_out = 0
+    answers: list[Mapping[str, float]] = []
+    for one in first_explanations(investigated):
+        about = one.explained
+        workflow_id = judge_workflow_id(split, manifest_hash, about.run_id, about.case_id)
+        found = read_probabilities(responses, workflow_id, 0, about)
+        if found is None:
+            not_judged += 1
+            continue
+        proposals += 1
+        left_out += one.left_out
+        answers += found
+    return {
+        "proposals": proposals,
+        "not_judged": not_judged,
+        "sentences": len(answers),
+        "left_out": left_out,
+        "unsupported": sum(map(is_unsupported, answers)) if passed else None,
+        "no_statement": sum(map(is_no_statement, answers)) if passed else None,
+    }
+
+
+def _hallucinations(
+    session: Session, evaluation: _Evaluation, audits: Sequence[Audit]
+) -> dict[str, Any]:
+    """What System 2 stated in one evaluation and was not shown."""
+    split, manifest_hash = evaluation.split, evaluation.manifest_hash
+    investigated = read_investigated(session, split, manifest_hash)
+    rules = judged_rules(session, split, manifest_hash)
+    fitting = [audit for audit in audits if audit.rules == rules]
+    fitting.sort(key=lambda audit: audit.manifest_hash != manifest_hash)  # its own comes first
+    audit = _audit_figures(session, fitting[0]) if fitting else None
+    return {
+        "split": split,
+        "manifest_hash": manifest_hash,
+        "model": evaluation.snapshot["system2"]["model"],
+        "effort": evaluation.snapshot["system2"]["effort"],
+        "runs": sum(arm in _WITH_SYSTEM2 for arm in evaluation.arms),
+        "arms": [
+            _arm(arm, [one for one in investigated if one.run.arm == arm])
+            for arm in _WITH_SYSTEM2
+            if arm in evaluation.arms
+        ],
+        "judge": _judge_figures(
+            session, evaluation, investigated, passed=audit is not None and audit["passed"]
+        ),
+        "audit": audit,
+    }
+
+
 # The report
 
 
-def build_quality(session: Session) -> dict[str, Any]:
-    """Every figure of the report, about no single case."""
+def build_quality(session: Session, *, folder: Path | None = None) -> dict[str, Any]:
+    """Every figure of the report, about no single case. `folder` is where the audits are."""
     evaluations = _read_evaluations(session)
     if not evaluations:
         raise EvaluationError("there is no live call of an evaluation yet")
-    return {"latency": [_latency(session, evaluation) for evaluation in evaluations]}
+    audits = _read_audits(folder, evaluations)
+    return {
+        "latency": [_latency(session, evaluation) for evaluation in evaluations],
+        "hallucinations": [_hallucinations(session, one, audits) for one in evaluations],
+    }
 
 
 def _times(row: Mapping[str, Any]) -> list[str]:
@@ -321,6 +513,109 @@ def _latency_lines(entry: Mapping[str, Any]) -> list[str]:
     ]
 
 
+_KIND_ROWS = {
+    "claim": "Claims refused by code",
+    "candidate": "Candidates not listed",
+    "tool_call": "Tool calls for IDs outside the case",
+    "amount": "Amounts not shown",
+    "date": "Dates not shown",
+    "day_count": "Day counts not shown",
+    "id": "IDs not shown",
+    "placeholder": "Placeholders not shown",
+}
+_NOT_MEASURED = "not measured"
+
+
+def _kind_cells(arm: Mapping[str, Any] | None, which: str) -> dict[str, object]:
+    """One column of the table of what code counts."""
+    names = ["Outputs with any of these", *_KIND_ROWS.values()]
+    left = {
+        "Case-runs without an output": arm and arm["without_output"],
+        "Case-runs not measured": arm and arm["not_measured"],
+    }
+    if arm is None or arm["case_runs"] == arm["not_measured"]:
+        return dict.fromkeys(names, _NOT_MEASURED) | left
+    part = arm[which]
+    kinds = {
+        name: _of(part["kinds"][kind]["unsupported"], part["kinds"][kind]["of"])
+        for kind, name in _KIND_ROWS.items()
+    }
+    return {names[0]: _of(part["with_any"], part["outputs"])} | kinds | left
+
+
+def _interval(share: Mapping[str, Any]) -> str:
+    """A share of the audit in words."""
+    counts = _of(share["count"], share["of"])
+    if share["low"] is None:
+        return counts
+    return f"{counts} ({share['low']:.1%} to {share['high']:.1%})"
+
+
+def _judge_lines(entry: Mapping[str, Any]) -> list[str]:
+    """What the judge found, or why that is not shown."""
+    judge, audit = entry["judge"], entry["audit"]
+    if judge is None:
+        return [f"Sentences judged by Jev: {_NOT_MEASURED}.", ""]
+    text = f"Jev judged {judge['sentences']} sentences of {judge['proposals']} first explanations"
+    text += f"; {judge['not_judged']} explanations are not judged yet"
+    lines = [f"{text}, and {judge['left_out']} sentences were over the limit of a request."]
+    if audit is None:
+        lines.append("No audit was made of the rules by which it judged, so its rate is not shown.")
+        return [*lines, ""]
+    size = audit["real"] + audit["planted"]
+    lines += [
+        f"The audit of Jev has {audit['real']} real sentences and {audit['planted']} with a "
+        f"planted mistake. A person has labelled {_of(audit['labelled'], size)}, and Jev has "
+        f"judged {_of(audit['judged'], size)}.",
+        f"Of what the person finds not supported, Jev found {_interval(audit['detected'])}. Of "
+        f"the rest, it wrongly flagged {_interval(audit['false_alarms'])}. The ranges are at 95% "
+        "confidence.",
+    ]
+    if audit["passed"]:
+        lines.append(
+            f"By Jev's answers, {_of(judge['unsupported'], judge['sentences'])} sentences are not "
+            f"supported, and {judge['no_statement']} state no fact."
+        )
+    else:
+        lines.append(
+            "Jev's own rate is not shown. For that, every sentence needs a label and an answer, "
+            f"and Jev must surely find at least {LEAST_SHARE:.0%} of the wrong sentences and leave "
+            f"at least {LEAST_SHARE:.0%} of the others alone."
+        )
+    return [*lines, ""]
+
+
+def _hallucination_lines(entry: Mapping[str, Any]) -> list[str]:
+    """The table and the judge of one evaluation."""
+    arms = {arm["arm"]: arm for arm in entry["arms"]}
+    columns = {
+        f"{ARM_NAMES[name]}, {which}": _kind_cells(arms.get(name), which)
+        for name in _WITH_SYSTEM2
+        for which in ("first", "final")
+    }
+    rows = {
+        name: [cells[name] for cells in columns.values()] for name in next(iter(columns.values()))
+    }
+    return [
+        f"## Hallucinations in the {entry['split']} split",
+        "",
+        f"Manifest {entry['manifest_hash']}.",
+        f"System 2: {entry['model']}, {entry['effort']} effort. Runs pooled: {entry['runs']}.",
+        "",
+        *_table("Not supported by what was shown", columns, rows),
+        *_judge_lines(entry),
+    ]
+
+
+_ABOUT_HALLUCINATIONS = (
+    "A hallucination is a statement of System 2 that the evidence shown to it does not support. It "
+    "is not the same as a wrong choice. Code counts them in the first and the final output of each "
+    "case-run. It cannot see everything: a shown amount that is tied to the wrong record passes, "
+    "and so does an invented one that matches a sum or a difference of up to three shown amounts "
+    "by chance."
+)
+
+
 def to_markdown(quality: Mapping[str, Any]) -> str:
     """The report for people, in plain ASCII."""
     lines = [
@@ -334,4 +629,7 @@ def to_markdown(quality: Mapping[str, Any]) -> str:
     ]
     for entry in quality["latency"]:
         lines += _latency_lines(entry)
+    for entry in quality.get("hallucinations", ()):
+        head, *rest = _hallucination_lines(entry)
+        lines += [head, "", _ABOUT_HALLUCINATIONS, *rest]
     return "\n".join(lines).rstrip("\n") + "\n"
