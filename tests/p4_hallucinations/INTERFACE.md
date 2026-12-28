@@ -136,5 +136,6 @@ sentence without a label: `Sentence 3 of 70`, the evidence that the judge got, a
 lines from standard input: `s` supported, `n` not supported, `f` no fact, `q` stop; anything else is asked
 again. Each answer is in the file before the next question. The end of the input is `q`. Exit code 0 with
 `3 of 70` in the last line; after Ctrl+C 1, `the same command goes on`. With fewer than 40 and 30 it says
-so (`4 real`, `1 with a planted mistake`). Otherwise neither mark, Jev's answers nor a name can be told
+so (`4 real`, `1 with a planted mistake`). With `--browser` the questions are on a page of this machine instead
+(A-24): `GET /next` and `POST /label {place, label}`, both with the header `X-Label-Token`. Otherwise neither mark, Jev's answers nor a name can be told
 from the output. Before the judge has drawn the sentences: exit code 1.

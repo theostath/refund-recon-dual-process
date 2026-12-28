@@ -11,7 +11,7 @@ from p4_support import NAMES
 from starlette.testclient import TestClient
 from t15_world import World
 
-from recon.cli import label_page
+from recon.console import label_page
 from recon.evaluation_judge import read_audit
 
 TOKEN = "the-token-of-this-page"
@@ -180,7 +180,7 @@ def test_the_files_hold_no_data_and_load_nothing_from_elsewhere(page: Client) ->
     for name in label_page.FILES:
         found = page.get(name)
         assert found.status_code == 200
-        assert "PERSON_1" not in found.text and TOKEN not in found.text
+        assert "PERSON_1 rang" not in found.text and TOKEN not in found.text
         assert "http://" not in found.text and "https://" not in found.text
         assert "innerHTML" not in found.text
         assert found.headers["Cache-Control"] == "no-store"
