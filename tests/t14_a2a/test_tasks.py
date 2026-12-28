@@ -188,6 +188,19 @@ def test_listing_tasks(world: World) -> None:
     assert [one.id for one in listed(agent, statusTimestampAfter=late)] == order[:2]
 
 
+def test_a_list_has_nothing_from_the_other_interface(world: World) -> None:
+    """Also if the same client started it: a task of A2A came through A2A."""
+    agent = world.agent()
+    mine = agent.start("n1")
+    world.token(agent.client_id, interface="mcp").start("n2")
+    refused = world.token(agent.client_id, interface="mcp").start("nowhere")
+    assert refused is not None
+    assert len(world.rows(store.client_requests, client_id=agent.client_id)) == 3
+    found = agent.ask("ListTasks", {})
+    assert [one["id"] for one in found["tasks"]] == [mine.id]
+    assert found["totalSize"] == 1
+
+
 def test_a_list_with_wrong_parameters(shared: World) -> None:
     agent = shared.agent()
     for params in ({"pageSize": 0}, {"pageSize": 101}, {"pageSize": -1}, {"pageToken": "mine"}):

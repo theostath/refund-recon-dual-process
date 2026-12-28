@@ -6,7 +6,7 @@ The test process and the worker process both import this module.
 import re
 
 import t13_cases
-from t13_cases import MARKER
+from t13_cases import MARKER, SCRIPTS, Script
 
 from recon.domain import Note
 from recon.facts import RefundCase
@@ -16,6 +16,9 @@ PERSON = "Zanthe Quillfeather"
 # What a proposal says once names are replaced: neither the marker, the name nor the placeholder
 # may reach a client.
 EXPLANATION = f"PERSON_1 did not travel, so no fee may be kept. {MARKER}"
+
+# System 2 is asked, and its proposal moves no money.
+SCRIPTS["no money"] = Script(sure=False, choice="fee_retained_correctly")
 
 
 def make_case(name: str) -> RefundCase:

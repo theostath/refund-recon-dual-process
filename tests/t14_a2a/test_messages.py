@@ -3,6 +3,7 @@
 import json
 import time
 from concurrent.futures import ThreadPoolExecutor
+from threading import Event
 from typing import Any
 
 import pytest
@@ -15,6 +16,9 @@ from t14_support import (
     WRONG_VERSION,
     World,
     message,
+    read_problem,
+    read_task,
+    without_a_server,
 )
 
 from recon import store
@@ -214,6 +218,46 @@ def test_waiting_sends_hold_up_nobody(world: World) -> None:
         assert {one.result(20).state for one in waiting} == {"COMPLETED"}
 
 
+def test_waiting_sends_take_no_threads_while_nothing_happens(world: World) -> None:
+    """If each kept a thread between two looks, every other request would have to queue."""
+    agent, other = world.agent(), world.agent()
+    task, seen = agent.start("n1", "key-1"), other.start("n2")
+    with ThreadPoolExecutor(29) as pool:
+        waiting = [pool.submit(agent.start, "n1", "key-1", at_once=False) for _ in range(29)]
+        try:
+            time.sleep(1)
+            start = time.monotonic()
+            for _ in range(12):
+                assert other.get(seen.id) == seen
+            assert time.monotonic() - start < 5
+            assert not any(one.done() for one in waiting)
+        finally:
+            world.set_state(task.id, "closed_match")
+        assert {one.result(20).state for one in waiting} == {"COMPLETED"}
+
+
+def test_a_send_ends_when_its_client_has_gone(
+    world: World, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The case goes on, but nobody looks at it for a client that left."""
+    from recon.interfaces import a2a
+
+    monkeypatch.setattr(a2a, "SEND_SECONDS", 40)
+    agent, gone = world.agent(), Event()
+    request = rpc("SendMessage", message("n1", "key-1", at_once=False))
+    waiting = without_a_server(agent, request, gone=gone)
+    wait_until(lambda: world.rows(store.cases), "the case")
+    (case,) = world.rows(store.cases)
+    try:
+        with pytest.raises(TimeoutError):
+            waiting.result(1)
+        gone.set()
+        waiting.result(15)
+        assert world.state(case["run_id"]) == "queued"
+    finally:
+        world.set_state(case["run_id"], "cancelled")  # so that a server that goes on ends too
+
+
 # Messages to a task
 
 
@@ -316,6 +360,67 @@ def test_what_is_no_request_is_refused(shared: World) -> None:
         assert response.status_code < 500, content[:60]
         assert "result" not in response.json(), content[:60]
     assert shared.written() == before
+
+
+# Every operation, with parameters that would work.
+METHODS = (
+    "SendMessage",
+    "SendStreamingMessage",
+    "GetTask",
+    "ListTasks",
+    "CancelTask",
+    "SubscribeToTask",
+    "CreateTaskPushNotificationConfig",
+    "GetTaskPushNotificationConfig",
+    "ListTaskPushNotificationConfigs",
+    "DeleteTaskPushNotificationConfig",
+    "GetExtendedAgentCard",
+)
+
+
+def parameters(method: str, task_id: str) -> dict[str, Any]:
+    """What an operation needs, about a task that exists or a case that is free."""
+    if method in ("SendMessage", "SendStreamingMessage"):
+        return message("n2")
+    return {} if method in ("ListTasks", "GetExtendedAgentCard") else {"id": task_id}
+
+
+@pytest.mark.parametrize("method", METHODS)
+def test_an_id_that_cannot_be_sent_back(world: World, method: str) -> None:
+    """Half a character is no text, so nothing may be done that could not be answered."""
+    agent = world.agent()
+    task = agent.start("n1")
+    before = world.written()
+    for number in ("\ud800", "a\udfffb", "\ude00\ud83d"):
+        response = agent.send(rpc(method, parameters(method, task.id)) | {"id": number})
+        assert response.status_code == 200
+        assert response.headers["content-type"].split(";")[0] == "application/json"
+        body = response.json()
+        assert body["id"] is None
+        assert read_problem(body).number == REFUSED
+        assert world.written() == before
+        assert world.state(task.id) == "queued"
+
+
+@pytest.mark.parametrize("escaped", [True, False])
+def test_an_id_in_any_language_comes_back(world: World, escaped: bool) -> None:
+    agent, number = world.agent(), "\u00e9\U0001f600"
+
+    def send(method: str, params: object) -> Any:  # noqa: ANN401 - a response
+        request = rpc(method, params) | {"id": number}
+        return agent.send(json.dumps(request, ensure_ascii=escaped).encode())
+
+    body = send("SendMessage", message("n1")).json()
+    assert body["id"] == number
+    task = read_task(body["result"]["task"])
+    assert send("GetTask", {"id": task.id}).json()["id"] == number
+    failed = send("GetTask", {"id": "nothing"}).json()
+    assert (failed["id"], read_problem(failed).number) == (number, NOT_FOUND)
+    stream = send("SendStreamingMessage", message("nowhere"))  # refused, so it ends at once
+    (event,) = [line for line in stream.text.splitlines() if line.startswith("data:")]
+    found = json.loads(event.removeprefix("data:"))
+    assert found["id"] == number
+    assert read_task(found["result"]["task"]).state == "REJECTED"
 
 
 def test_only_protocol_1_0(shared: World) -> None:

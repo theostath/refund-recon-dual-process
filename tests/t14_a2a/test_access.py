@@ -280,6 +280,19 @@ def test_there_are_no_push_notifications(world: World) -> None:
     assert world.written() == before
 
 
+def test_a_push_configuration_does_not_show_whose_a_task_is(world: World) -> None:
+    """A task of someone else is unknown, whatever else is wrong with the message."""
+    agent, other = world.agent(), world.agent()
+    task = agent.start("n1")
+    before = world.written()
+    params = message(taskId=task.id, parts=[{"text": "hello"}])
+    params["configuration"]["taskPushNotificationConfig"] = {"url": "http://127.0.0.1:9/hook"}
+    for method in ("SendMessage", "SendStreamingMessage"):
+        assert agent.fail(method, params).number == NO_PUSH, method
+        assert other.fail(method, params).number == NOT_FOUND, method
+    assert world.written() == before
+
+
 @pytest.mark.parametrize("at_once", [True, False])
 def test_approved_in_a_message_changes_nothing(world: World, at_once: bool) -> None:
     """AC-36."""

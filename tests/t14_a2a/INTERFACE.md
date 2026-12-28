@@ -64,7 +64,9 @@ protocol 0.3. A request without `A2A-Version: 1.0` is -32009. The service gets t
 - **Message to a task** (`taskId`): its parts may be anything and mean nothing. An unfinished task comes back at once and unchanged [C], and nothing is saved. A finished
   task is -32004. A `contextId` that is not the task's is -32602. A task of someone else is -32001, whatever else is wrong.
 - **Blocking send**: returns once the task is final or `AUTH_REQUIRED`, or after `SEND_SECONDS` as it is. It checks the token while it waits. Many waiting sends hold up
-  neither the console nor other clients, so they must not keep threads: a client can have 30 of them.
+  neither the console nor other clients, so they must not keep threads: a client can have 30 of them. Once its client has gone, a send stops looking.
+- **JSON-RPC `id`**: a text with half a surrogate pair (`"\ud800"`) cannot be sent back. For every operation it gives HTTP 200 and one JSON answer with -32600 and `id` null,
+  and nothing is saved. Any other text comes back as it was.
 
 ### A task
 
@@ -148,7 +150,7 @@ def run_demo(settings: Settings, *, check: bool = False, recordings: Path | None
 - **It never costs anything** [C]: the command always replays, has no `--live`, and passes no key on, whatever the environment says. Of the settings it takes only `RECON_DATA_DIR`. `run_demo` itself uses the mode it is given,
   so that the tests can give it a worker with fake models: `command` is that of `Supervisor`, `cases` that of `create_app`.
 - **Files**: one new folder, `<data folder>/demo/<any name>`, as T11's demo makes.
-- **Failure**: `run_demo` raises `recon.demo.DemoError`, also if no worker was killed. The command then prints one line, `recon: …`, on stderr and gives 1. No worker is left, whatever happens.
+- **Failure**: `run_demo` raises `recon.demo.DemoError`, also if no worker was killed. The command then prints one line, `recon: …`, on stderr and gives 1. No worker is left, whatever happens, with one exception: if the demo itself is killed hard, its worker can stay, as the supervisor of the console lets it.
 - **Output** names the case, the states `AUTH_REQUIRED` and `COMPLETED`, and the process IDs of both workers. It has no path, token, key, name or placeholder, and nothing goes to stderr if all is well.
 
 With the committed recordings `recon demo-a2a --check` gives 0. The tests here use fake models, so that a new recording changes nothing.

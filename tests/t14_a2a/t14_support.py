@@ -8,9 +8,11 @@ from collections.abc import Callable, Collection, Iterator, Sequence
 from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
+from threading import Event
 from types import SimpleNamespace
 from typing import Any
 
+import anyio
 import httpx2
 import sqlalchemy as sa
 import t13_support
@@ -315,6 +317,65 @@ class StreamRefused(Exception):
     def __init__(self, problem: Problem) -> None:
         super().__init__(str(problem))
         self.problem = problem
+
+
+def without_a_server(
+    agent: Agent,
+    request: dict[str, Any],
+    *,
+    sent: Callable[[str], None] = lambda _text: None,
+    gone: Event | None = None,
+) -> Any:  # noqa: ANN401 - a `Future` that gives all the text
+    """Make a request straight to the console, where a test can step in between two events.
+
+    `sent` gets each piece of the answer before the console can go on. The client has gone once
+    `gone` is set.
+    """
+    body = json.dumps(request).encode()
+    scope = {
+        "type": "http",
+        "asgi": {"version": "3.0"},
+        "http_version": "1.1",
+        "scheme": "http",
+        "method": "POST",
+        "path": PATH,
+        "raw_path": PATH.encode(),
+        "root_path": "",
+        "query_string": b"",
+        "headers": [
+            (name.lower().encode(), value.encode())
+            for name, value in {**agent.headers(), "Host": agent.world.origin[7:]}.items()
+        ],
+        "client": ("127.0.0.1", 50_000),
+        "server": ("127.0.0.1", agent.world.port),
+        "state": {},
+    }
+    asked = False
+    pieces: list[str] = []
+
+    async def receive() -> dict[str, Any]:
+        nonlocal asked
+        if not asked:
+            asked = True
+            return {"type": "http.request", "body": body, "more_body": False}
+        while gone is None or not gone.is_set():
+            await anyio.sleep(0.05)
+        return {"type": "http.disconnect"}
+
+    async def send(event: Any) -> None:  # noqa: ANN401 - as ASGI gives it
+        if event["type"] == "http.response.start":
+            assert event["status"] == 200
+        elif text := event.get("body", b"").decode():
+            check_text(text, agent.world.forbidden)
+            pieces.append(text)
+            sent(text)
+
+    async def run() -> str:
+        await agent.world.app(scope, receive, send)
+        return "".join(pieces)
+
+    portal: Any = agent.world.client.portal  # type: ignore[attr-defined] # of a `TestClient`
+    return portal.start_task_soon(run)
 
 
 # Consoles

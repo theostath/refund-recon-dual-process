@@ -19,6 +19,7 @@ from recon.cli import main
 from recon.config import Settings
 from recon.worker import running_worker
 
+DEMOS = ("asked", "sure", "no money", "no answers")
 DEMO_SECONDS = 150  # reached only by a failure
 RECON = "import sys; from recon.cli import main; sys.exit(main())"
 
@@ -57,9 +58,9 @@ class Ended:
 
 @pytest.fixture(scope="module")
 def demos(tmp_path_factory: pytest.TempPathFactory) -> Iterator[dict[str, Ended]]:
-    """Three demos at once, as each spends most of its time on starting workers."""
+    """Some demos at once, as each spends most of its time on starting workers."""
     script = str(Path(__file__).with_name("t14_demo.py"))
-    folders = {name: tmp_path_factory.mktemp("demo") for name in ("asked", "sure", "no answers")}
+    folders = {name: tmp_path_factory.mktemp("demo") for name in DEMOS}
     processes = {}
     for name, folder in folders.items():
         (folder / "log").mkdir()
@@ -179,3 +180,14 @@ def test_the_demo_says_so_if_no_worker_was_killed(demos: dict[str, Ended]) -> No
     assert demo.code == DEMO_ERROR, demo.err
     assert running_worker(demo.settings) is None
     assert demo.rows(store.ledger) == []
+
+
+@pytest.mark.integration
+def test_the_demo_says_so_if_nothing_was_posted(demos: dict[str, Ended]) -> None:
+    """The approved proposal moves no money, so all went well but there is nothing to show."""
+    demo = demos["no money"]
+    (case,) = demo.rows(store.cases)
+    assert case["state"] == "closed_no_correction"
+    assert demo.rows(store.ledger) == []
+    assert demo.code == DEMO_ERROR, demo.err
+    assert running_worker(demo.settings) is None

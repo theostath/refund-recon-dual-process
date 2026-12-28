@@ -105,6 +105,20 @@ def test_the_token_is_in_no_log_and_no_span(world: World, caplog: pytest.LogCapt
     assert agent.client_id not in spans
 
 
+def test_what_a_client_sent_is_in_no_log(world: World, caplog: pytest.LogCaptureFixture) -> None:
+    """The SDK logs whole requests, and errors that repeat a part of them."""
+    caplog.set_level(logging.DEBUG)
+    agent = world.agent()
+    secret = "MY-OWN-SECRET"
+    agent.start("n1", metadata={"note": secret})
+    agent.fail("SendMessage", message("n2", role=secret))
+    agent.fail("SendMessage", {"message": secret})
+    agent.fail("GetTask", {"id": {secret: secret}})
+    agent.fail(secret, {})
+    agent.send({"jsonrpc": secret, "id": secret, "method": secret})
+    assert secret not in caplog.text
+
+
 @pytest.mark.parametrize("flags", ["01", "00"])
 def test_a_callers_trace_is_only_a_link(world: World, flags: str) -> None:
     """AC-42: it neither becomes our parent nor switches our spans off."""

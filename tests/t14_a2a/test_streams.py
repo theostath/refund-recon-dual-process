@@ -1,6 +1,7 @@
 """Streams over a real socket; the tests move the cases themselves (section 7, AC-31)."""
 
 import itertools
+import json
 import time
 from collections.abc import Iterator
 from concurrent.futures import ThreadPoolExecutor
@@ -8,6 +9,7 @@ from contextlib import ExitStack
 from threading import Barrier
 
 import pytest
+from t13_support import rpc
 from t14_support import (
     REFUSED,
     UNSUPPORTED,
@@ -17,6 +19,8 @@ from t14_support import (
     World,
     eventually,
     message,
+    read_problem,
+    without_a_server,
 )
 
 from recon import store
@@ -145,6 +149,29 @@ def test_the_token_is_checked_before_each_event(served: World, name: str) -> Non
         served.revoke(agent.client_id)
         served.review(task.id)
         ends_with_an_error(stream)
+
+
+def test_the_token_is_checked_between_the_result_and_the_last_state(world: World) -> None:
+    """Both come from one look at the case, but they are two events."""
+    agent = world.agent()
+    task = agent.start("n1")
+
+    def step_in(text: str) -> None:
+        if '"task":' in text.replace(" ", ""):
+            world.set_state(task.id, "closed_rejected")
+        elif "artifactUpdate" in text:
+            world.revoke(agent.client_id)
+
+    request = rpc("SubscribeToTask", {"id": task.id})
+    text = without_a_server(agent, request, sent=step_in).result(30)
+    lines = [line for line in text.splitlines() if line.startswith("data:")]
+    events = [json.loads(line.removeprefix("data:")) for line in lines]
+    assert [next(iter(one.get("result", one.keys() - {"jsonrpc", "id"}))) for one in events] == [
+        "task",
+        "artifactUpdate",
+        "error",
+    ]
+    assert read_problem(events[-1]).code == "token"
 
 
 def test_a_change_to_the_owner_reaches_open_streams(served: World, name: str) -> None:
