@@ -5,6 +5,7 @@ number of open streams. `tests/t14_a2a/INTERFACE.md` gives the exact behaviour.
 """
 
 import asyncio
+import json
 import logging
 import re
 import time
@@ -21,6 +22,7 @@ import sqlalchemy as sa
 from a2a.server.context import ServerCallContext
 from a2a.server.events import Event
 from a2a.server.request_handlers.request_handler import RequestHandler
+from a2a.server.request_handlers.response_helpers import build_error_response
 from a2a.server.routes import create_agent_card_routes
 from a2a.server.routes.common import DefaultServerCallContextBuilder
 from a2a.server.routes.jsonrpc_dispatcher import JsonRpcDispatcher
@@ -60,7 +62,7 @@ from anyio import CapacityLimiter, to_thread
 from fastapi import FastAPI
 from google.protobuf.json_format import ParseDict  # type: ignore[import-untyped]
 from starlette.requests import Request
-from starlette.responses import Response
+from starlette.responses import JSONResponse, Response
 from starlette.routing import Route, request_response
 from starlette.types import Receive, Scope, Send
 
@@ -622,8 +624,8 @@ class _Server:
     def __init__(self, shared: Shared) -> None:
         """Let the SDK read the requests, and answer them ourselves."""
         self._handler = _Handler(shared)
-        dispatcher = JsonRpcDispatcher(self._handler, context_builder=_ContextBuilder())
-        self._app = request_response(dispatcher.handle_requests)
+        self._dispatcher = JsonRpcDispatcher(self._handler, context_builder=_ContextBuilder())
+        self._app = request_response(self._answer)
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
         """Answer one request. However it ends, also if its client has gone, its stream is over."""
@@ -635,6 +637,26 @@ class _Server:
             await self._app({**scope, _PLACES: places}, receive, send)
         finally:
             self._handler.give_back(places)
+
+    async def _answer(self, request: Request) -> Response:
+        """Refuse an ID that no answer could repeat, before anything is done; the SDK does not."""
+        if _has_broken_id(await request.body()):
+            error = InvalidRequestError("The id has a character that cannot be sent back.")
+            return JSONResponse(build_error_response(None, error))
+        return await self._dispatcher.handle_requests(request)
+
+
+def _has_broken_id(body: bytes) -> bool:
+    """Whether the ID of a request has half a surrogate pair, which is no text."""
+    try:
+        number = json.loads(body)["id"]
+        if isinstance(number, str):
+            number.encode()
+    except UnicodeEncodeError:
+        return True
+    except (ValueError, RecursionError, TypeError, LookupError):
+        return False  # no JSON or no ID: the SDK says what is wrong
+    return False
 
 
 def _card(shared: Shared) -> AgentCard:
