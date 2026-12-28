@@ -44,7 +44,7 @@ SCRIPTS: dict[str, Script] = {
     "high": Script("high"),
     "spot": Script("pending", "settlement_pending"),
     "held": Script(sure=False, hold=True),
-    "failing": Script(sure=False, support=0.2, claim=0.4),
+    "failing": Script(sure=False, support=0.1, claim=0.15),
     "markup": Script(note=MARKUP),
 }
 

@@ -55,7 +55,7 @@ SCRIPTS = {
             "retreat",
             "refund_too_low",
             False,
-            ("refund_too_low", 0.3),
+            ("refund_too_low", 0.1),
             ("insufficient_evidence", 0.9),
         ),
         _script(
