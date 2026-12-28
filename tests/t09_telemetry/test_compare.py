@@ -205,3 +205,65 @@ def test_an_unreachable_langfuse_is_an_error_and_not_a_missing_span(
     langfuse.answers = [answer]
     with pytest.raises(CompareError):
         compare(telemetry, langfuse)
+
+
+def busy(langfuse: FakeLangfuse, refusals: int, after: str = "7") -> httpx2.MockTransport:
+    """Langfuse, which first refuses that many requests because there were too many."""
+    left = [refusals]
+
+    def answer(request: httpx2.Request) -> httpx2.Response:
+        if left[0]:
+            left[0] -= 1
+            return httpx2.Response(429, headers={"Retry-After": after} if after else {})
+        return langfuse.transport.handle_request(request)
+
+    return httpx2.MockTransport(answer)
+
+
+def compare_busy(
+    telemetry: Telemetry, transport: httpx2.MockTransport, waits: list[float]
+) -> Comparison:
+    return compare_run(
+        telemetry.engine,
+        run_id=RUN,
+        base_url=BASE_URL,
+        public_key=SecretStr(PUBLIC_KEY),
+        secret_key=SecretStr(SECRET_KEY),
+        transport=transport,
+        sleep=waits.append,
+    )
+
+
+@pytest.mark.parametrize(("after", "pause"), [("7", 7), ("0", 1), ("", 1), ("soon", 1)])
+def test_a_busy_langfuse_is_asked_again_after_its_pause(
+    telemetry: Telemetry,
+    app: sa.Engine,
+    langfuse: FakeLangfuse,
+    sender: Sender,
+    after: str,
+    pause: int,
+) -> None:
+    """The free plan allows 30 requests a minute, and a run of the evaluation has 50 cases."""
+    paid_run(telemetry, app)
+    sender.send_due()
+    waits: list[float] = []
+    found = compare_busy(telemetry, busy(langfuse, 2, after), waits)
+    assert waits == [pause, pause]
+    assert list(groups(found)) == ["matching"]
+
+
+@pytest.mark.parametrize(("after", "waited"), [("7", 5), ("3600", 0)])
+def test_a_langfuse_that_stays_busy_is_an_error(
+    telemetry: Telemetry,
+    app: sa.Engine,
+    langfuse: FakeLangfuse,
+    sender: Sender,
+    after: str,
+    waited: int,
+) -> None:
+    paid_run(telemetry, app)
+    sender.send_due()
+    waits: list[float] = []
+    with pytest.raises(CompareError, match="429"):
+        compare_busy(telemetry, busy(langfuse, 1_000, after), waits)
+    assert len(waits) == waited
