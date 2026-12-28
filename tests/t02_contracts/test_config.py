@@ -7,7 +7,7 @@ from pathlib import Path
 import pytest
 from pydantic import BaseModel, ValidationError
 
-from recon.config import RunSnapshot, Settings, load_settings
+from recon.config import RunSnapshot, Settings, Thresholds, load_settings
 
 KEYS = {
     "TYPESAFE_API_KEY": "fake-typesafe-0001",
@@ -234,3 +234,14 @@ def test_an_invalid_setting_is_named_without_its_value(monkeypatch: pytest.Monke
     with pytest.raises(ValueError, match="model_mode") as caught:
         Settings()
     assert "pasted-by-mistake" not in str(caught.value) + repr(caught.value)
+
+
+def test_the_thresholds_are_those_that_development_chose() -> None:
+    """What `recon eval tune` printed for the 100 development cases (A-22)."""
+    assert Thresholds().model_dump() == {
+        "confidence": 0.65,
+        "notes_contradict": 0.4,
+        "suspected_instruction": 0.15,
+        "enough_evidence": 0.1,
+        "check": 0.2,
+    }

@@ -9,6 +9,7 @@ from t11_runs import PERSONS_OWN, SECRETS
 from t11_support import WIDTH, Finished, Told, euros, one_line
 
 from recon import store
+from recon.config import Thresholds
 from recon.domain import case_workflow_id, decision_workflow_id
 from recon.facts import RefundCase, compute_facts
 from recon.generate import load_served
@@ -44,7 +45,7 @@ def test_it_replays_the_default_model_whatever_the_settings_say(run: Finished) -
     (row,) = run.rows(store.runs)
     assert row["snapshot"]["mode"] == "replay"
     assert row["snapshot"]["system2"]["model"] == "anthropic/claude-haiku-5.5"
-    assert row["snapshot"]["thresholds"]["confidence"] == 0.8
+    assert row["snapshot"]["thresholds"]["confidence"] == Thresholds().confidence
     assert {one["mode"] for one in run.rows(store.attempts)} == {"replay"}
     assert run.network == []
 
