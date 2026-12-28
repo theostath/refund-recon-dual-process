@@ -178,7 +178,8 @@ def open_page(path: Path, states: States) -> None:
         """Say where the page is, which also helps if no browser opens."""
         address = f"http://{_HOST}:{port}/#{token}"
         print(f"The page for labelling: {address}", flush=True)
-        print("Every answer is saved at once. Ctrl+C here ends the page.", flush=True)
+        print("Every answer is saved at once. Label in one window only.", flush=True)
+        print("Ctrl+C here ends the page.", flush=True)
         webbrowser.open(address)
 
     _serve(create_page(path, states, token=token), 0, ready)
