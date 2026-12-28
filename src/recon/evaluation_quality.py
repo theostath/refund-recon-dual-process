@@ -614,7 +614,8 @@ _ABOUT_HALLUCINATIONS = (
     "is not the same as a wrong choice. Code counts them in the first and the final output of each "
     "case-run. It cannot see everything: a shown amount that is tied to the wrong record passes, "
     "and so does an invented one that matches a sum or a difference of up to three shown amounts "
-    "by chance."
+    "by chance. Some forms are not read, such as 03/14/2026 or fifty euros. And it can count what "
+    "is right: a sum that is rounded to the euro."
 )
 
 

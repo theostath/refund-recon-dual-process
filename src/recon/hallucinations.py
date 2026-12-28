@@ -13,6 +13,7 @@ import re
 from collections import Counter
 from collections.abc import Callable, Collection, Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass
+from datetime import date
 from itertools import combinations
 from random import Random
 from typing import Any, Literal, get_args
@@ -287,6 +288,16 @@ def _sums(amounts: Iterable[int]) -> frozenset[int]:
     return frozenset(found)
 
 
+def _days_between(found: Iterable[_Found]) -> set[int]:
+    """The days between any two of the full dates."""
+    days = {
+        date(one.value.year, one.value.month, one.value.day)
+        for one in found
+        if isinstance(one.value, _Day) and one.value.year is not None
+    }
+    return {abs((a - b).days) for a, b in combinations(days, 2)}
+
+
 def _shown(case: RefundCase, opened: Mapping[str, str]) -> _Shown:
     """What the records, the facts, the candidates, the notes and the opened texts show."""
     facts = compute_facts(case)
@@ -309,6 +320,8 @@ def _shown(case: RefundCase, opened: Mapping[str, str]) -> _Shown:
     terms += [c for c in dict.fromkeys(cents([*computed, *texts])) if c not in terms]
     others = {(one.kind, one.value) for one in found}
     others |= {("day_count", abs(days)) for days in facts.day_counts.values()}
+    # The dates of notes are left out: with them nearly every small number would be shown.
+    others |= {("day_count", days) for days in _days_between(records)}
     others |= {("id", note.id) for note in case.notes}
     return _Shown(
         known=known,
@@ -559,7 +572,7 @@ _NOT_PLAIN = re.compile(
     r"|provided|according|say|says|said|saying|stat(?:e|es|ed|ing)|claim\w*|report\w*|alleg\w*"
     r"|tell|tells|told|wr(?:ite|ites|ote|itten)|note|notes|confirm\w*|suggest\w*|indicat\w*"
     r"|show\w*|contradict\w*|disput\w*|den(?:y|ies|ied)|believ\w*|think\w*|thought|wrong\w*"
-    r"|unclear|unknown)\b",
+    r"|unclear|unknown|doubt\w*|question\w*|unlikely|likely|rather|instead)\b",
     re.IGNORECASE,
 )
 
