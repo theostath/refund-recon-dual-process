@@ -1,0 +1,94 @@
+{
+  "version": 1,
+  "snapshot": {
+    "thresholds": {
+      "confidence": 0.65,
+      "notes_contradict": 0.4,
+      "suspected_instruction": 0.15,
+      "enough_evidence": 0.1,
+      "check": 0.2
+    },
+    "limits": {
+      "high_value_cents": 50000,
+      "book_limit_cents": 1000000,
+      "max_notes": 20,
+      "max_note_chars": 8000,
+      "tool_calls_per_turn": 2,
+      "tool_calls_per_case": 6,
+      "tool_timeout_seconds": 5,
+      "tool_result_chars": 4000,
+      "violations": 2,
+      "tool_turns": 4,
+      "final_turns": 1,
+      "output_retries": 1,
+      "revisions": 1,
+      "call_timeout_seconds": 60,
+      "case_active_seconds": 300,
+      "provider_failures": 5,
+      "provider_pause_seconds": 60,
+      "model_attempts": 4
+    },
+    "system1": {
+      "model": "jev-1.16.0"
+    },
+    "system2": {
+      "model": "anthropic/claude-haiku-5.5",
+      "effort": "low",
+      "max_tokens": 4000,
+      "provider": "anthropic",
+      "case_cost_nusd": 50000000
+    },
+    "prompt_version": "1",
+    "mode": "live",
+    "reduce_personal_data": true
+  },
+  "prompts": {
+    "check.py": "426af7767acf49a97426a4525c8740526b911d1e8eb71e0ac6f2fd656ea8964a",
+    "guardrails.py": "c829bcfca9dceb20062e2daf33efa0d3818b8b10fd17b14acb02277367b1e3f6",
+    "system1.py": "5c6272949b210d91bdfc396f2427138e03247a09324721db2aacd96da42c468f",
+    "system2.py": "d103099039483be9aeac1d39bbeea80c65846019563452502b30d6c5a22944a7"
+  },
+  "sources": {
+    "__init__.py": "1e7e23d3a2e2a0c19c8cc749e43d35ea9c78c0290e058e6c84349e585f00422f",
+    "_providers.py": "2e077572e7f59d2ab4ca5ed357e5722ec1bf08453c66a451683e673a0261504f",
+    "baselines.py": "78b7e2f641525f7f38e1773918e5628abeefb17a318d9fe68c1546fd8ad9a6b4",
+    "check.py": "426af7767acf49a97426a4525c8740526b911d1e8eb71e0ac6f2fd656ea8964a",
+    "config.py": "8303aded39915a3a575ca7e78ea00ac454a674d79e714509473b2ea090c74312",
+    "domain.py": "2e5f12ed3d35dd38733b6e4f6f9ce9fd720722f7ef52334965dd8f876e84e532",
+    "evaluate.py": "061fc49e035fa5d87c7574a3cee172ebca8bfe1a4aa278ad0be23fcf8b2a172a",
+    "evaluation_base.py": "5b3502fbac3c7dc50e7dfb5073d6dea9605a4bdde525b4e7ecf2053a84d8464e",
+    "evaluation_judge.py": "2afe6359ae70a60651acbe15b77e4352457549218c851e5dccc04abdd9b2b3b0",
+    "evaluation_live.py": "88f4961a665308a26ce2fce7475d61977444de1925c7c9b47cebe3dd876e0437",
+    "facts.py": "a0dd046867d078b49f89b172dba134cd6b98e1e8a5fcab279ff9486b4e0eaa06",
+    "generate.py": "8c03d16ff21a3f0f77dcb629072b5907dad4b8d643c5a8240760165253df4e2e",
+    "generate_texts.py": "02dd763865f635db6c75640cae76f03c54aae4dcc4e144a075e21cb95f7cd1e1",
+    "guardrails.py": "c829bcfca9dceb20062e2daf33efa0d3818b8b10fd17b14acb02277367b1e3f6",
+    "hallucinations.py": "98012b2863c077c563a7bf8ea3e9e05e2dee6a6c7fcc021986d72ac71680acfd",
+    "identity.py": "95dfa69b28aed5b90e30cdfc6203cdd25a44e791558caae410e323552f0e1cf3",
+    "models.py": "808df2bd8f17ff4e687772471e32f49845732ebd9bfd05a8c131e41ff31a84b8",
+    "permissions.py": "fc4648578cbbda4efda795abd4aeaf6a0f71e02ab64f6e268604f65b310371f5",
+    "privacy.py": "c26a4e238e91a501e4ec15b4598702c99c488a3de0913a71c4cf16b753aa6045",
+    "privacy_values.py": "b68fde836e011ae6af8a0df2030d084cdb29306b8e009b0f7db59752316aed6d",
+    "router.py": "aac1d180221ebcd0e4b8ba6ad41237ac3fbce9d31d329fccf6360df77265643f",
+    "service.py": "83ed74c2145c4c2916fbf40dbbfaa55dd3955087f2c72ea136915f51535ff5a7",
+    "store.py": "fc9aa5b6debeac9f39d2d9ec7983f187b0dcf0dd476fdff224641d30f4f73a60",
+    "system1.py": "5c6272949b210d91bdfc396f2427138e03247a09324721db2aacd96da42c468f",
+    "system2.py": "d103099039483be9aeac1d39bbeea80c65846019563452502b30d6c5a22944a7",
+    "telemetry.py": "3d57d968c85c2ba3f0e91554de12a61ba3263c491a08aa1a503f863698d855f1",
+    "tracing.py": "6f053c9556d3eda19c19ad072e97b9a88b9ec55e5497ab0d8c80ee19c7c206d0",
+    "worker.py": "3acff4333c0d58c4cd805c94ad0b204fd8827d3731399618a492e7b7a99199d8",
+    "workflows.py": "75135d5631bd9620149bda4293d8bfdde0d3be8eac5afe9ffd6b5e12187235c8",
+    "uv.lock": "90f08131b6109343e783e2918985389ba91f6cbe729a0c65389c55378d631c80",
+    "spacy": "3.8.21",
+    "en_core_web_lg": "3.8.0"
+  },
+  "data": {
+    "cases/clear.jsonl": "5cc75844cb76585fd7fdc37ee0b1ee798cf64c8df847a7eae07776d3f1262cb2",
+    "cases/development.jsonl": "1014e5d6a14fa56d0008d7133c52eed2197c3ec51be4ea4d3c8c71e23a1e4a4d",
+    "cases/test.jsonl": "78bf389083e51ce7cfe2e2d01add648fd6f1a84fc8b96b925e72db4b780bf7ae",
+    "composition.json": "0b7154ba68ffc3797c84974f2a1131527f9067fdec7dcc587779b67e0e4db3ea",
+    "hashes.json": "7268db10b5e9978d6eb8fe0aa7a6d711fcd120eb56bccc9491fbf41359a50d72",
+    "index.json": "9a02d3dcb12dac35765ae928d6521b2e219f46481e6298b3d967e25926cbb343",
+    "truth.jsonl": "d78ef62f803cdac2f9175ecf791e6dc52093dff4d3091fe0bf6f3d25a24a5bbd"
+  }
+}
