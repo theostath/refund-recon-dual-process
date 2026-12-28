@@ -141,6 +141,17 @@ def test_the_text_has_every_figure(example: World) -> None:
     assert (row["Calls"], row["p50"], row["p95"]) == ("3", "0.090 s", "too few")
 
 
+def test_the_text_says_what_the_figures_leave_open(example: World) -> None:
+    """Repeats of a case are alike, so the bounds are less sure than independent calls make them."""
+    words = " ".join(example.eval("quality").out.split())
+
+    assert "95% confidence if the calls are independent" in words
+    assert "less sure if repeats of a case are pooled" in words
+    assert "even if it was given up earlier" in words
+    assert "Invalid case-runs are counted but not ranked" in words
+    assert "once an arm has run their case" in words
+
+
 def test_the_text_has_the_cases(world: World) -> None:
     with world.writing() as session:
         run = evaluation(session).run("both", 0, [(ONE, ASKED)])

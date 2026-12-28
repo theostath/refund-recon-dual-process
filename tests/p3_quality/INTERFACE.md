@@ -83,14 +83,15 @@ Both kinds of row have the six keys of `figures`, and:
 - **The time of a case-run** is the sum of `elapsed_ms` of all its calls, whatever their outcome. A timeout counts as long as it was waited for, so `or_more` is
   never true here [C].
 - **Invalid case-runs are not ranked** [C], but counted, also if the case ran again. Their calls are in `calls` like all others. Invalid and unfinished are those of T15.
-- **A question of the notes-only baseline** has no run. It belongs to the evaluation of its manifest in the test split if its case ran there, else to development's.
+- **A question of the notes-only baseline** has no run. It belongs to the evaluation of its manifest in the split in which its case ran.
+  If the arms of development ran other cases only, it is left out until an arm has run its case; if they ran none at all, it is development's.
 - **Calls with purpose `judge`** are never part of a case-run's time, even with a run ID. P4 decides where they are shown; no other row may change because of them.
 - A database without the table `call_times` is read as it is: every ended call has no time.
 
 ### `to_markdown`
 
 Each evaluation has a `## ` heading that names the split. Before its tables come the manifest hash, the model, `<effort> effort` and `Runs pooled: N.`
-Somewhere the text says "95% confidence". Then two tables, with these columns in any order:
+Somewhere the text says "95% confidence", and what that takes for granted: independent calls. Then two tables, with these columns in any order:
 
 - `Model and purpose` (`jev-1.16.0, system1`): `Calls`, `Cases`, `At once`, `p50`, `p95`, `p95 upper bound`, `p99`, `p99 upper bound`, `Slowest`, `Timed out`,
   `HTTP errors`, `Broken answers`, `No answer`, `Interrupted`, `No time saved`

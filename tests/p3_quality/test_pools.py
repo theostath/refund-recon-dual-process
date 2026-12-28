@@ -223,6 +223,21 @@ def test_the_splits_are_apart_even_with_one_manifest(world: World) -> None:
             assert part(calls[JEV, purpose], "calls", "slowest") == (1, exactly(time))
 
 
+def test_a_question_about_a_case_that_did_not_run_is_not_called_development(world: World) -> None:
+    """After the freeze the baseline can be asked about the test split before its arms run."""
+    with world.trying() as session:
+        run = evaluation(session, split="development").run("system1", 0, [(ONE, Flow(s1=LOW))])
+        time_case(session, run, ONE.id, [100])
+        for item, ms in ((ONE, 101), (TWO, 201)):
+            asked = {"case_id": item.id, "workflow_id": f"baseline:{A}:{item.id}"}
+            add_call(session, None, ms, purpose="baseline", **asked)
+
+        (found,) = latency(session)
+
+    assert found["split"] == "development"
+    assert part(calls_of(found)[JEV, "baseline"], "calls", "slowest") == (1, exactly(101))
+
+
 def test_the_newest_evaluation_is_the_one_that_ran_last(world: World) -> None:
     """A is older, but went on after B."""
     with world.trying() as session:
