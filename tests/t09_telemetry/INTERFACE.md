@@ -187,12 +187,14 @@ INFO up, or `repr`.
 
 ```python
 def compare_run(engine: Engine, *, run_id: str, base_url: str, public_key: SecretStr,
-                secret_key: SecretStr, transport: httpx2.BaseTransport | None = None) -> Comparison
+                secret_key: SecretStr, transport: httpx2.BaseTransport | None = None,
+                sleep: Callable[[float], None] = time.sleep) -> Comparison
 class CompareError(Exception)          # no such run here, or Langfuse did not answer with a 200
 ```
 
 It reads `GET {base}/api/public/v2/observations` (field groups `core` and `usage`), following
-`meta.cursor` until it is absent or null, also after an empty page. Each queued span of
+`meta.cursor` until it is absent or null, also after an empty page. After a 429 it waits for the seconds in
+`Retry-After`, at least 1, and asks again, up to 5 times in a row; a pause over 120 seconds is an error. Each queued span of
 `read_spans(run_id=…)` is in exactly one of these fields of the frozen `Comparison`, each a tuple of
 `StoredSpan`. The first that applies:
 
