@@ -325,9 +325,7 @@ class Sender:
 
         code = response.status_code
         problem = f"Langfuse answered {code}"
-        after = response.headers.get("retry-after", "")
-        # More digits than any real pause has would not even parse.
-        retry_after = int(after) if after.isdecimal() and len(after) <= 9 else 0
+        retry_after = _retry_after(response)
         if response.is_success:
             try:
                 refused = rejected(response)
@@ -366,6 +364,13 @@ class Sender:
         return count if state == "sent" else 0
 
 
+def _retry_after(response: httpx2.Response) -> int:
+    """The seconds to wait that Langfuse asks for, or 0."""
+    after = response.headers.get("retry-after", "")
+    # More digits than any real pause has would not even parse.
+    return int(after) if after.isdecimal() and len(after) <= 9 else 0
+
+
 def make_sender(
     settings: Settings,
     engine: sa.Engine,
@@ -390,6 +395,10 @@ def make_sender(
 
 # Comparing (AC-9)
 
+# Langfuse's free plan allows 30 of these requests a minute, and a run needs one for each case.
+_BUSY_TRIES = 5  # in a row
+_BUSY_SECONDS = 120  # the longest pause that is waited for
+
 
 class CompareError(Exception):
     """There is no such run here, or Langfuse did not give an answer that can be read."""
@@ -408,14 +417,35 @@ class Comparison:
     langfuse_cost_usd: Decimal
 
 
+def _ask(
+    client: httpx2.Client,
+    url: str,
+    params: Mapping[str, str],
+    auth: tuple[str, str],
+    sleep: Callable[[float], None],
+) -> httpx2.Response:
+    """One page. If there were too many requests, ask again after the pause Langfuse wants."""
+    for _ in range(_BUSY_TRIES):
+        response = client.get(url, params=params, auth=auth)
+        pause = max(1, _retry_after(response))
+        if response.status_code != 429 or pause > _BUSY_SECONDS:
+            return response
+        sleep(pause)
+    return client.get(url, params=params, auth=auth)
+
+
 def _observed_costs(
-    client: httpx2.Client, url: str, auth: tuple[str, str], trace_id: str
+    client: httpx2.Client,
+    url: str,
+    auth: tuple[str, str],
+    trace_id: str,
+    sleep: Callable[[float], None],
 ) -> list[tuple[str, Decimal]]:
     """The ID and cost of every observation of a trace, from all pages."""
     found: list[tuple[str, Decimal]] = []
     params = {"traceId": trace_id, "fields": "core,usage", "limit": "1000"}
     while True:
-        response = client.get(url, params=params, auth=auth)
+        response = _ask(client, url, params, auth, sleep)
         if response.status_code != 200:
             raise CompareError(f"Langfuse answered {response.status_code}")
         page = json.loads(response.content, parse_float=Decimal)
@@ -436,6 +466,7 @@ def compare_run(
     public_key: SecretStr,
     secret_key: SecretStr,
     transport: httpx2.BaseTransport | None = None,
+    sleep: Callable[[float], None] = time.sleep,
 ) -> Comparison:
     """Compare the queued spans of a run with what Langfuse has; only reads."""
     local = [span for span in read_spans(engine, run_id=run_id) if span.state is not None]
@@ -447,7 +478,7 @@ def compare_run(
     try:
         with _client(transport) as client:
             for trace_id in dict.fromkeys(span.trace_id for span in local):
-                for span_id, cost in _observed_costs(client, url, auth, trace_id):
+                for span_id, cost in _observed_costs(client, url, auth, trace_id, sleep):
                     there[trace_id, span_id].append(cost)
     except CompareError:
         raise
