@@ -5,8 +5,9 @@ from collections.abc import Callable, Iterator
 
 import pytest
 import sqlalchemy as sa
+from opentelemetry.proto.collector.trace.v1.trace_service_pb2 import ExportTraceServiceRequest
 from p2_cases import leaks
-from p2_support import World, wait_until
+from p2_support import World, leaks_in, wait_until
 
 from recon import store
 from recon.evaluation_base import baseline_workflow_id
@@ -59,6 +60,32 @@ def test_an_error_of_the_table_of_names_does_not_quote_them(running: World) -> N
     error = assert_given_to_a_person(running, running.start("refused"), "refused")
 
     assert "could not be saved" in error
+
+
+# The search for names itself
+
+
+def sent_span(name: str, text: str = "nothing") -> bytes:
+    """A span as Langfuse gets it, whose random IDs hold the letters j, o and n."""
+    request = ExportTraceServiceRequest()
+    span = request.resource_spans.add().scope_spans.add().spans.add(name=name)
+    span.trace_id = bytes.fromhex("5ab463098705 18fc4530dc5d3309c731")
+    span.span_id = bytes.fromhex("27a84a01fbfbb2dc")
+    span.parent_span_id = bytes.fromhex("d30f6f893f4eeeab")
+    span.attributes.add(key="note").value.string_value = text
+    return request.SerializeToString()
+
+
+def test_random_ids_before_the_name_of_a_span_are_no_name() -> None:
+    """These IDs and "ask" read as "jonas". By chance, that made CI red once."""
+    assert leaks_in(sent_span("ask")) == []
+
+
+@pytest.mark.parametrize(
+    ("name", "text"), [("ask", "Jonas called"), ("Jonas", "nothing"), ("ask", "Sm9uYXMgY2FsbGVk")]
+)
+def test_a_name_in_a_span_is_still_found(name: str, text: str) -> None:
+    assert leaks_in(sent_span(name, text)) == ["jonas"]
 
 
 # What a start does with old work, without a worker
