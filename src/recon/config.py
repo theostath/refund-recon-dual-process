@@ -20,13 +20,13 @@ class _Part(BaseModel):
 
 
 class Thresholds(_Part):
-    """Router and check thresholds; the defaults stand until the evaluation tunes them."""
+    """Router and check thresholds, as `recon eval tune` chose them on the development split."""
 
-    confidence: Probability = 0.8
-    notes_contradict: Probability = 0.5
-    suspected_instruction: Probability = 0.5
-    enough_evidence: Probability = 0.5
-    check: Probability = 0.5
+    confidence: Probability = 0.65
+    notes_contradict: Probability = 0.4
+    suspected_instruction: Probability = 0.15
+    enough_evidence: Probability = 0.1
+    check: Probability = 0.2
 
 
 class Limits(_Part):
