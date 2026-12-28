@@ -285,6 +285,18 @@ class _Request:
         return tokens * self.price.input_nusd + self.max_tokens * self.price.output_nusd
 
 
+def _with_cache_marker(messages: Sequence[dict[str, Any]]) -> list[dict[str, Any]]:
+    """The messages with the end of the system prompt marked, up to which Claude caches.
+
+    The cache also holds the tools, which come before it. Nothing about a case is in either.
+    """
+    first = messages[0] if messages else {}
+    if first.get("role") != "system" or not isinstance(first["content"], str):
+        return list(messages)
+    part = {"type": "text", "text": first["content"], "cache_control": {"type": "ephemeral"}}
+    return [first | {"content": [part]}, *messages[1:]]
+
+
 def _within_size(content: bytes) -> bytes:
     """Refuse a body above the size at which some prices rise."""
     if len(content) > MAX_REQUEST_BYTES:
@@ -434,9 +446,12 @@ class ModelAccess:
         if settings.provider != entry.provider:
             raise InvalidCall(f"{settings.model} is served by {entry.provider} only")
         _offered(entry, settings.effort)
+        sent = [dict(message) for message in messages]
+        if entry.provider == "anthropic":
+            sent = _with_cache_marker(sent)
         body: dict[str, Any] = {
             "model": settings.model,
-            "messages": [dict(message) for message in messages],
+            "messages": sent,
             "max_tokens": settings.max_tokens,
             "reasoning": {"effort": settings.effort},
             "provider": {
