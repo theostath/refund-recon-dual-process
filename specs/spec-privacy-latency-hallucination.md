@@ -326,6 +326,11 @@ The originator took every recommendation.
   is told why a case was sent on, and the thresholds decide that. The reserve stays a token for each byte, which leaves more room than a write needs.
   Rejected for System 2: compaction, which starts at 50,000 tokens or more, while the longest prompt of
   development had 8,159; and clearing tool results, which removes text that a claim must cite.
+- A-24, asked for by the originator: `recon eval label --browser` shows the same blind questions on a page.
+  It listens on 127.0.0.1 at a free port; its address has a token behind `#`, without which nothing can be
+  read or answered. An answer counts only for the sentence that is shown, so a double click labels nothing
+  unread, and it is chosen first and saved second, since a saved label stays. Terminal and page go on from
+  each other. The code is in `console/`, which the manifest does not freeze.
 
 ## AC status
 
