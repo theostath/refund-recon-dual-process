@@ -1,1 +1,0 @@
-{"provider": "typesafe", "response": {"model": "jev-1.16.0", "answers": {"supports_candidate": {"type": "noul", "noul": 0.38}, "claim_4": {"type": "noul", "noul": 0.99}}, "usage": {"input_tokens": 2218, "output_tokens": 39}}}
