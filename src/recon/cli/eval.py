@@ -4,6 +4,7 @@ Without `--live` nothing here asks a model, and `run` and `judge` only say what 
 """
 
 import argparse
+import contextlib
 import io
 import json
 import os
@@ -70,6 +71,8 @@ def _check_options(parser: argparse.ArgumentParser, args: argparse.Namespace) ->
         parser.error(f"--live does not go with `{args.action}`, which asks no model")
     if args.action == "label" and args.split == "test":
         parser.error("the sentences to label are from the development split only")
+    if args.browser and args.action != "label":
+        parser.error("--browser goes with `label` only")
     if args.live and args.max_usd is None:
         parser.error("--live needs --max-usd, the most that this command may spend")
     if args.action not in ("report", "quality") and (args.json or args.out is not None):
@@ -370,10 +373,10 @@ _LABELS: dict[str, "Label"] = {"s": "supported", "n": "not_supported", "f": "no_
 _KEYS = "s = supported, n = not supported, f = states no fact, q = stop: "
 
 
-def _label(_args: argparse.Namespace, settings: Settings) -> int:
+def _label(args: argparse.Namespace, settings: Settings) -> int:
     """Let a person label the sentences of the audit, without a hint about any of them."""
     from recon.evaluation_base import evaluation_settings
-    from recon.evaluation_judge import audit_path, save_label
+    from recon.evaluation_judge import audit_path, read_audit, save_label
     from recon.hallucinations import AUDIT_PLANTED, AUDIT_REAL
 
     audit, states = _read_labelling(settings)
@@ -386,8 +389,16 @@ def _label(_args: argparse.Namespace, settings: Settings) -> int:
             f"There are fewer sentences than planned: {size - planted} real of {AUDIT_REAL}, and "
             f"{planted} with a planted mistake of {AUDIT_PLANTED}."
         )
-    print("Is each sentence supported by the evidence above it? Look at every fact that it states.")
     path = audit_path(evaluation_settings(settings).data_dir, audit.manifest_hash)
+    if args.browser:
+        from recon.console.label_page import open_page
+
+        with contextlib.suppress(KeyboardInterrupt):  # the usual way to end it
+            open_page(path, states)
+        audit = read_audit(path) or audit
+        print(f"\n{sum(one.label is not None for one in audit.sentences)} of {size} have a label.")
+        return 0
+    print("Is each sentence supported by the evidence above it? Look at every fact that it states.")
     for place, one in enumerate(audit.sentences):
         if audit.sentences[place].label is not None:
             continue
@@ -590,6 +601,9 @@ def register(subparsers: "argparse._SubParsersAction[argparse.ArgumentParser]") 
         default=DATA_DIR.parent / "evaluation" / "manifest.json",
         metavar="FILE",
         help="another place for the frozen manifest",
+    )
+    parser.add_argument(
+        "--browser", action="store_true", help="with label: on a page of this machine"
     )
     parser.add_argument("--json", action="store_true", help="with report or quality: as JSON")
     parser.add_argument(

@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>Label sentences</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="/page.css">
+<script type="module" src="/page.js"></script>
+</head>
+<body>
+<header>
+  <div class="wrap top">
+    <p class="name">Is the sentence supported?</p>
+    <p id="count" role="status"></p>
+    <progress id="progress" value="0" max="1" aria-label="Sentences with an answer"></progress>
+  </div>
+</header>
+<main class="wrap">
+  <p id="problem" role="alert" hidden></p>
+  <div id="work" hidden>
+    <section class="question" aria-label="The sentence and your answer">
+      <p class="hint">The assistant wrote this about the case:</p>
+      <blockquote id="sentence" tabindex="-1"></blockquote>
+      <fieldset id="answers">
+        <legend>Compare every fact in it with the evidence</legend>
+        <label><input type="radio" name="label" value="supported"><span><kbd>1</kbd> <b>Supported</b><small>Every fact is in the evidence, or follows from it.</small></span></label>
+        <label><input type="radio" name="label" value="not_supported"><span><kbd>2</kbd> <b>Not supported</b><small>At least one fact is missing from the evidence, or contradicts it.</small></span></label>
+        <label><input type="radio" name="label" value="no_statement"><span><kbd>3</kbd> <b>States no fact</b><small>Only a general rule, a recommendation or an opinion.</small></span></label>
+      </fieldset>
+      <button id="save" type="button" disabled>Save and next <kbd>Enter</kbd></button>
+      <p class="hint">A saved answer cannot be changed. You can stop at any time and go on later.</p>
+    </section>
+    <section class="evidence" aria-label="The evidence">
+      <p class="hint">PERSON_1, PERSON_2 and so on stand for names that were hidden.</p>
+      <div id="evidence"></div>
+    </section>
+  </div>
+  <div id="end" hidden>
+    <h1>All sentences have an answer</h1>
+    <p>Thank you. Close this page, and press Ctrl+C in the terminal.</p>
+  </div>
+</main>
+</body>
+</html>
