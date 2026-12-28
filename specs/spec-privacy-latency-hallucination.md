@@ -314,6 +314,18 @@ The originator took every recommendation.
   cases had a right day count that was called a hallucination. The price: of all day counts up to 60, about
   18% pass by chance over the development cases (amounts to the cent: 0.04% or less). Sums rounded to the
   euro still count as not shown, and US dates and amounts in words are not read. The report says so.
+- A-22, from the development run (100 cases, 28 December 2026): `recon eval tune` chose 0.65 for the
+  confidence, 0.4 for contradicting notes, 0.15 for suspected instructions, 0.1 for enough evidence and
+  0.2 for the check. They are now the defaults. Under the old ones, the full flow had 58 right, 8 wrong
+  and 34 without an answer, since the check refused 26 of 62 right proposals. The saved answers replayed
+  with the new ones give 81, 18 and 1; no prompt changed, so there is no second development pass. The full
+  flow then still costs about 109% of System 2 alone, so the success rule probably fails on cost.
+- A-23, asked for by the originator: requests to Claude mark the end of the system prompt with
+  `cache_control` (5 minutes; Haiku 5.5 caches from 512 tokens, reads at 0.1 and writes at 1.25 of the
+  price). Nothing about a case is before the marker. The demo is recorded again, as A-22 needs anyway: System 2
+  is told why a case was sent on, and the thresholds decide that. The reserve stays a token for each byte, which leaves more room than a write needs.
+  Rejected for System 2: compaction, which starts at 50,000 tokens or more, while the longest prompt of
+  development had 8,159; and clearing tool results, which removes text that a claim must cite.
 
 ## AC status
 
