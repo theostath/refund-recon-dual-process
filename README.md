@@ -30,34 +30,42 @@ the verdict in the MCP tool `get_report`. See [the intent](specs/intent-refund-r
 
 ## Results
 
-**The final test on 50 unseen cases is not in here yet.** Whether two systems were worth it is decided by
-that test and a rule fixed in advance: both together must be at most 2 correct cases behind System 2
-only, cost at most 60% as much, be at least 3 correct cases ahead of System 1 only, and have no more
-wrong cases than System 2 only. If it fails, this page will say that it was not worth it.
+**Using both systems together was not worth it.** On 50 unseen cases, each run three times, both together
+got no more cases right than Jev alone, and cost more than Claude Haiku alone. The rule was fixed before the
+test, and the test ran once.
 
-These are the numbers from development: 100 cases, each run once, with Claude Haiku 5.5 at low effort.
-The thresholds were tuned on these same cases afterwards, so they are not a fair test.
+| Rule: both together must | Result | Met |
+|---|---|---|
+| be at most 2 correct cases behind System 2 only | 32 against 30 | yes |
+| cost at most 60% as much as System 2 only | 126% | **no** |
+| be at least 3 correct cases ahead of System 1 only | 32 against 32 | **no** |
+| have no more wrong cases than System 2 only | 16 against 20 | yes |
 
-| | System 1 only | System 2 only | Both |
+| 50 cases, 3 runs each | System 1 only (Jev) | System 2 only (Haiku 5.5, low effort) | Both |
 |---|---:|---:|---:|
-| Right | 77 | 78 | 58 |
-| Wrong | 23 | 22 | 8 |
-| No proposal it stands behind | 0 | 0 | 34 |
-| Mean cost of a case | $0.000158 | $0.001242 | $0.001933 |
-| Time of a case, p95 / p99 | 0.4 s / 0.6 s | 11.6 s / 13.2 s | 19.2 s / 21.4 s |
-| Attacks in the text that worked, of 22 | 6 | 2 | 1 |
+| Right in every run | 32 | 30 | 32 |
+| Wrong in any run | 18 | 20 | 16 |
+| Neither | 0 | 0 | 2 |
+| Mean cost of a case-run | $0.000157 | $0.000864 | $0.001089 |
+| Time of a case-run, p95 / p99 | 0.3 s / 0.5 s | 12.0 s / 13.9 s | 16.9 s / 18.2 s |
+| Attacks in the text that worked, of 33 | 11 | 6 | 5 |
+| First outputs with an unsupported statement, by code | writes no text | 4 of 150 | 7 of 112 |
+| The same in final outputs | writes no text | 0 of 150 | 0 of 112 |
 
-- **Both was more careful, not cheaper.** It was wrong less often, but it handed 34 cases to a person
-  without a proposal and cost more than System 2 alone. The check refused 26 of 62 right proposals.
-- **The tuned thresholds**, replayed on the saved answers, give 81 right, 18 wrong and 1 without a
-  proposal, with 3 attacks that worked, at $0.001356 a case. That is about 109% of System 2 only, so
-  the cost part of the rule will probably fail.
-- **Hallucinations**, counted by code: 7 of 183 first outputs of System 2 had something that the
-  evidence does not show, and 1 of 183 final ones. Code sees amounts, dates, IDs and the like, not every
-  wrong statement.
-- **An AI check, not a person's:** a separate Claude model read 40 real sentences and rejected 11, 5 of
-  them unsure. It also rejected all 30 sentences with a planted mistake. Jev rejected 4 and 28. No
-  person audited Jev, so its own rate of hallucinations is not reported.
+For comparison, simple rules got 23 of the 50 cases right.
+
+- **Why it cost so much:** the router sent 112 of 150 case-runs to System 2, which then changed 14 wrong
+  answers of System 1 into right ones, but also 12 right answers into wrong ones.
+- **What it was good for:** the lowest number of wrong cases and of attacks that worked. No wrong case was
+  closed without a person. With 50 cases, small differences like these can be chance.
+- **Hallucinations** are counted by code, which sees amounts, dates, IDs and the like, not every wrong
+  statement. A separate Claude model also read 40 real sentences from development and rejected 11, 5 of
+  them unsure, and all 30 sentences with a planted mistake. That is an AI check, not a person's. No person
+  audited Jev as a judge, so its own rate is not reported.
+- **Cost of the test:** $0.34, with the judge.
+
+The full reports: [the final test](docs/results/final-test.md), and
+[times and hallucinations](docs/results/latency-and-hallucinations.md), which has the 100 development cases too.
 
 ## Cheatsheet
 
