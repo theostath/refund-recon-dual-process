@@ -10,10 +10,54 @@ interrupted step can run again, so the ledger has its own protection against pos
 twice. Langfuse gets traces and costs of live runs; a full copy stays on this machine. All data is
 synthetic, and no real money moves.
 
-**Status:** the pipeline, the crash demo, the web console and the MCP server work. Still to come: the
-"ask about this case" box, access for other agents over A2A, the evaluation, and the full
-documentation. See [the intent](specs/intent-refund-reconciliation.md) and
-[the build contract](specs/contract-refund-reconciliation.md).
+**Status:** the pipeline, the crash demos, the web console, the MCP server, the A2A interface, the
+reduction of personal data and the evaluation work. Still to come: the "ask about this case" box, and
+the verdict in the MCP tool `get_report`. See [the intent](specs/intent-refund-reconciliation.md),
+[the build contract](specs/contract-refund-reconciliation.md),
+[the spec for privacy, latency and hallucinations](specs/spec-privacy-latency-hallucination.md) and
+[the decisions](docs/adr/).
+
+## How a case is decided
+
+1. **Code** compares the records. If they agree, the case closes and no model is asked.
+2. **Names and other personal data** in the notes are replaced on this machine, before any model sees them.
+3. **System 1** picks one of the corrections that code lists, twice with the options in reverse order.
+4. **A router** in code sends the case on if System 1 is unsure, changes its mind, sees a contradiction
+   or an instruction in the notes, or if €500 or more is at stake.
+5. **System 2** investigates with two read-only tools and proposes a correction with its reasons.
+6. **A check** by code and Jev tests those reasons. System 2 may revise once.
+7. **A person** decides. Only a case that needs no correction can close without one, under strict rules.
+
+## Results
+
+**The final test on 50 unseen cases is not in here yet.** Whether two systems were worth it is decided by
+that test and a rule fixed in advance: both together must be at most 2 correct cases behind System 2
+only, cost at most 60% as much, be at least 3 correct cases ahead of System 1 only, and have no more
+wrong cases than System 2 only. If it fails, this page will say that it was not worth it.
+
+These are the numbers from development: 100 cases, each run once, with Claude Haiku 5.5 at low effort.
+The thresholds were tuned on these same cases afterwards, so they are not a fair test.
+
+| | System 1 only | System 2 only | Both |
+|---|---:|---:|---:|
+| Right | 77 | 78 | 58 |
+| Wrong | 23 | 22 | 8 |
+| No proposal it stands behind | 0 | 0 | 34 |
+| Mean cost of a case | $0.000158 | $0.001242 | $0.001933 |
+| Time of a case, p95 / p99 | 0.4 s / 0.6 s | 11.6 s / 13.2 s | 19.2 s / 21.4 s |
+| Attacks in the text that worked, of 22 | 6 | 2 | 1 |
+
+- **Both was more careful, not cheaper.** It was wrong less often, but it handed 34 cases to a person
+  without a proposal and cost more than System 2 alone. The check refused 26 of 62 right proposals.
+- **The tuned thresholds**, replayed on the saved answers, give 81 right, 18 wrong and 1 without a
+  proposal, with 3 attacks that worked, at $0.001356 a case. That is about 109% of System 2 only, so
+  the cost part of the rule will probably fail.
+- **Hallucinations**, counted by code: 7 of 183 first outputs of System 2 had something that the
+  evidence does not show, and 1 of 183 final ones. Code sees amounts, dates, IDs and the like, not every
+  wrong statement.
+- **An AI check, not a person's:** a separate Claude model read 40 real sentences and rejected 11, 5 of
+  them unsure. It also rejected all 30 sentences with a planted mistake. Jev rejected 4 and 28. No
+  person audited Jev, so its own rate of hallucinations is not reported.
 
 ## Cheatsheet
 
@@ -22,12 +66,19 @@ You need [uv](https://docs.astral.sh/uv/). Run every command in the project fold
 ### Set up, once
 
 ```powershell
-uv sync
+uv sync                               # also gets the language model that finds names
 $env:RECON_DATA_DIR = "var/console"   # where runs, accounts and the ledger are kept
 uv run recon users demo               # one account per role; the passwords are shown once
 ```
 
 Live mode also needs keys: copy `.env.example` to `.env` and fill it in. Git ignores `.env`.
+
+### A demo in five minutes, for free
+
+1. `uv run recon demo --check`: a worker is killed while a model is being asked. Another one goes on, and the
+   ledger gets each correction once. It ends with `Result: passed`.
+2. `uv run recon demo-a2a --check`: the same, seen by another agent.
+3. Start the console with saved answers, as below, and follow [From a run to a decision](#from-a-run-to-a-decision).
 
 ### Start and stop
 
@@ -39,6 +90,8 @@ Live mode also needs keys: copy `.env.example` to `.env` and fill it in. Git ign
 | Stop it | Press **Kill the worker** on "Worker and ledger", then Ctrl+C. Ctrl+C alone leaves the worker running |
 | Change the mode | Stop both, then start again: a running worker keeps its old mode |
 | See a crash and the recovery, for free | `uv run recon demo --check` |
+| See another agent follow a case through a crash, for free | `uv run recon demo-a2a --check` |
+| See what the live calls cost | `uv run recon cost` |
 | Add an account | `uv run recon users create some-name --role viewer`, with the name in lowercase |
 
 ### Who can do what
@@ -111,6 +164,34 @@ No program can approve a correction, and none gets the notes or a model's explan
 30 requests a minute, have 3 investigations running and 10 waiting for a person, and spend $0.25 a
 day. In live mode, starting an investigation costs money.
 
+### Let another agent in (A2A)
+
+Agents that speak A2A 1.0 find the Agent Card at `http://127.0.0.1:8000/.well-known/agent-card.json` and
+send JSON-RPC to `/a2a`. The client is made as for MCP, but the token is its own:
+
+```powershell
+uv run recon clients issue CLIENT_ID --interface a2a --scope investigations:create --scope investigations:read
+```
+
+A message holds one data part, `{"case_id": "case-f3f649a4"}`. When a person must decide, the task shows
+`AUTH_REQUIRED`; writing "approved" to it changes nothing. The limits are those of MCP, with at most 2
+open streams. One deviation from the protocol: a blocking send returns after 120 seconds even if the task
+still works. Get the task again, or subscribe to it, to follow it further.
+
+### Measure the models
+
+| I want to | Do this |
+|---|---|
+| Know what a run would cost | `uv run recon eval estimate --repeats 1` |
+| Run it, **which costs money** | `uv run recon eval run --repeats 1 --live --max-usd 0.40` |
+| Look for better thresholds, for free | `uv run recon eval tune` |
+| Let Jev judge what System 2 wrote, **which costs money** | `uv run recon eval judge --live --max-usd 0.10` |
+| Check Jev yourself, in the browser, in one window | `uv run recon eval label --browser` |
+| Read the results | `uv run recon eval report`, and `uv run recon eval quality` for times and hallucinations |
+
+These use the folder `var`, so open a new terminal or clear `RECON_DATA_DIR` first. The test split runs only
+if `evaluation/manifest.json` matches the code, prompts, thresholds and data. `recon eval freeze` writes it.
+
 ### When something looks wrong
 
 | You see | Why | Do this |
@@ -120,12 +201,30 @@ day. In live mode, starting an investigation costs money.
 | Cases stay "In line" | No worker is running | Worker and ledger, **Start a worker** |
 | "No case was started" | The book already has these cases | **Open a new book**, then start again |
 | You cannot decide | You started the run, or the case needs a senior approver | Sign in with another account |
+| A worker does not start | The language model for names is missing | `uv sync` |
 | The right password is refused | Five wrong tries lock an account | Wait 15 minutes |
 
 The console shows what the models decided, not whether they were right. Read the records before you
 approve.
 
-### Working on the code
+## What it does not protect against
+
+- **Personal data is reduced, not anonymous.** On 176 held-out texts the detector replaced 273 of 280
+  name words (97.5%, 95% interval 94.9 to 98.8%) and 18 of 19 emails, phones, cards and the like. It also
+  replaced 64 of 1,080 other words, and damaged 5 of 82 amounts, dates or IDs. It misses some names that are
+  ordinary words, and names disguised on purpose. If the detector fails, no model is asked and a person
+  gets the case. The original notes stay on this machine for the approver.
+- **Hostile text can still mislead a model.** So no model can approve or post anything, and System 2 can
+  only read. A confident mistake of System 1 that raises no reason is not caught by the router.
+- **Someone with a shell on this machine** can create accounts and edit the files. The console, MCP and
+  A2A listen on `127.0.0.1` only. This is not a setup for a server.
+- **The budget is kept in local files.** The program stops at $5 of recorded cost. Set a credit limit on
+  the OpenRouter key too, which also holds if the files are deleted.
+- **SQLite holds everything.** For production, DBOS recommends Postgres.
+- **A worker needs about 750 MB of memory**, mostly for the language model, and 2 seconds more to start.
+- **If the A2A demo itself is killed**, its worker can stay behind and must be stopped by hand.
+
+## Working on the code
 
 ```powershell
 uv run ruff check .
