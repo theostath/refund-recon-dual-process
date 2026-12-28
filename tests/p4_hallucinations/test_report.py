@@ -357,6 +357,8 @@ def test_the_section_names_what_it_pools_and_what_it_cannot_see(example: World) 
     words = " ".join(text.split())
     assert "tied to the wrong record" in words  # the blind spot of D-18
     assert "by chance" in words  # a sum
+    assert "sum that is rounded to the euro" in words  # it is counted although it can be right
+    assert "03/14/2026" in words  # and some forms are not read
     assert "not measured" in words  # the judge
     assert done.out.index("## Latency") < done.out.index("## Hallucinations")
 

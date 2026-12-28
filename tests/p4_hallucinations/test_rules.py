@@ -291,6 +291,9 @@ def test_a_planted_cause_blames_the_other_party(sentence: str, changed: str) -> 
         ("A note says that the airline cancelled.", "airline"),  # another note may say otherwise
         ("The airline cancelled, and as the airline cancelled, all is due.", "airline"),
         ("The airline was late.", "airline"),
+        ("It is doubtful that the airline cancelled.", "airline"),
+        ("It was cancelled by the airline rather than the customer.", "airline"),
+        ("It was cancelled by the airline instead of the customer.", "airline"),
     ],
 )
 def test_no_cause_is_planted_where_the_change_might_be_true(

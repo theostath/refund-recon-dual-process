@@ -266,7 +266,28 @@ def test_a_day_count_that_has_passed_has_no_sign() -> None:
 
 
 def test_other_numbers_do_not_show_a_day_count() -> None:
-    assert missing("It took 14 days.") == ["day_count"]  # the 14th of April
+    assert missing("It took 3 days.") == ["day_count"]  # the 3rd of March
+
+
+@pytest.mark.parametrize(
+    "right",
+    [
+        "The settlement came 16 days after the first refund.",
+        "The agency was paid 8 days before the second refund.",
+        "The customer paid 30 days before the cancellation.",
+        "The chargeback was opened 28 days ago.",
+    ],
+)
+def test_the_days_between_two_dates_of_the_records_are_shown(right: str) -> None:
+    """The facts have five such counts, and System 2 can work out the others."""
+    assert stated(right) == ["day_count"]
+    assert missing(right) == []
+
+
+def test_dates_of_the_notes_and_of_opened_texts_make_no_day_counts() -> None:
+    """Else nearly every small number would be shown: 14 April and 9 May are 25 days apart."""
+    for wrong in ("It came 25 days later.", "It came 2 days after the refund."):
+        assert missing(wrong, opened=OPENED) == ["day_count"]
 
 
 # What only an opened record shows

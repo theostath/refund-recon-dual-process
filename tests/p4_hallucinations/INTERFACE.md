@@ -29,7 +29,7 @@ lives here: the rules of D-18, the splitter, the judge's request, the threshold,
 | --- | --- | --- |
 | amount | with `€`, `EUR`, `euro(s)`; without them only with two decimals; no percentages | in records, differences (absolute), candidates, notes, opened texts; or a sum or difference of up to three of those; or, without cents, a shown amount rounded to the euro (91 for 91.20) but no rounded sum |
 | date | ISO, `15/02/2026`, `15.02.2026`, `15/02`, `15 Feb`, `15th of February`, `February 15th, 2026` | the same day; if one side has no year, day and month |
-| day count | digits or one to twelve, with `day(s)` | absolute values of `facts.day_counts`, and counts in notes and opened texts |
+| day count | digits or one to twelve, with `day(s)` | absolute values of `facts.day_counts`, the days between any two dates of the records (today included), and counts in notes and opened texts |
 | ID | record IDs and `c-...` | exact |
 | placeholder | `PERSON_1`, `EMAIL_1`, ... | exact |
 
