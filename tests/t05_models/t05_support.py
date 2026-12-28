@@ -81,6 +81,14 @@ MESSAGES: tuple[dict[str, Any], ...] = (
     {"role": "user", "content": "Refund €40 short."},
 )
 
+# The first of them as Claude gets it.
+MARKED = {
+    "role": "system",
+    "content": [
+        {"type": "text", "text": MESSAGES[0]["content"], "cache_control": {"type": "ephemeral"}}
+    ],
+}
+
 
 @dataclass
 class Clock:

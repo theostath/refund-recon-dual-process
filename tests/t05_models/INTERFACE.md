@@ -150,7 +150,7 @@ SDK's timeout ends the call, so the last silence can add at most one more timeou
 
 - System 1: `POST https://api.typesafe.ai/v1/systemone` with `model`, `state` and `questions`. The
   order of a choice's options is kept, and is part of the hash.
-- System 2: `POST https://openrouter.ai/api/v1/chat/completions` with `model`, `messages` unchanged,
+- System 2: `POST https://openrouter.ai/api/v1/chat/completions` with `model`, `messages` unchanged but for the cache marker behind Claude's system prompt (A-23),
   `max_tokens`, `reasoning: {"effort": …}`,
   `provider: {"order": [<provider>], "allow_fallbacks": false, "require_parameters": true,
   "max_price": {"prompt": …, "completion": …}}`, `service_tier: "default"`, and

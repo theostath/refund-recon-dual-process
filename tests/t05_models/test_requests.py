@@ -11,6 +11,7 @@ import truststore
 from t05_support import (
     HAIKU,
     JEV,
+    MARKED,
     MAX_TOKENS,
     MESSAGES,
     QUESTIONS,
@@ -99,7 +100,7 @@ def test_system2_request_and_answer(engine: sa.Engine) -> None:
     del body["provider"]["max_price"]  # test_catalogue checks it for every model
     assert body == {
         "model": HAIKU,
-        "messages": list(MESSAGES),
+        "messages": [MARKED, *MESSAGES[1:]],
         "max_tokens": MAX_TOKENS,
         "reasoning": {"effort": "low"},
         "service_tier": "default",
@@ -177,7 +178,7 @@ def test_reasoning_goes_back_unchanged(engine: sa.Engine) -> None:
     result = {"role": "tool", "tool_call_id": called.id, "content": '{"fare": "BASIC"}'}
     messages = [*MESSAGES, saved.message, result]
     second = ask2(access, make_call(turn=1), messages=messages, tools=[TOOL], allow_tools=False)
-    assert provider.body()["messages"] == messages
+    assert provider.body()["messages"] == [MARKED, *messages[1:]]
     assert provider.body()["tools"] == [TOOL]
     assert provider.body()["tool_choice"] == "none"
     assert second.output == VERDICT
