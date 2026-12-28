@@ -26,7 +26,6 @@ from recon.evaluation_base import (
     SplitName,
     _of,
     _table,
-    baseline_workflow_id,
     judge_workflow_id,
     read_case_runs,
 )
@@ -192,16 +191,19 @@ def _read_evaluations(session: Session) -> list[_Evaluation]:
 
     # A question of the baseline has no run: it goes by the split that its case ran in.
     cases = store.cases.c
-    in_test = {
-        baseline_workflow_id(of_run[row.run_id].manifest_hash, row.case_id)
-        for row in session.execute(sa.select(cases.run_id, cases.case_id))
-        if row.run_id in of_run and of_run[row.run_id].split == "test"
-    }
+    split_of: dict[tuple[str, str], str] = {}  # by manifest hash and case
+    for row in session.execute(sa.select(cases.run_id, cases.case_id)):
+        if row.run_id in of_run:
+            ran = of_run[row.run_id]
+            split_of[ran.manifest_hash, row.case_id] = ran.split
+    known = {manifest_hash for (manifest_hash, _), split in split_of.items() if split != "test"}
     for call in _read_calls(session):
         evaluation = of_run.get(call.run_id)
         if call.run_id is None and call.purpose == BASELINE:
-            split = "test" if call.workflow_id in in_test else "development"
-            manifest_hash = call.workflow_id.split(":")[1]
+            _, manifest_hash, case_id = [*call.workflow_id.split(":", 2), "", ""][:3]
+            # Without a split it can be about the test split, before an arm has run there.
+            unknown = "" if manifest_hash in known else "development"
+            split = split_of.get((manifest_hash, case_id), unknown)
             evaluation = found.get((split, manifest_hash))
         elif call.run_id is None and call.purpose == JUDGE:
             split, manifest_hash = [*call.workflow_id.split(":"), "", ""][1:3]
@@ -621,10 +623,14 @@ def to_markdown(quality: Mapping[str, Any]) -> str:
     lines = [
         "# Quality of the evaluations",
         "",
-        "The time of a call is that of its request alone, and a call that was given up ranks as "
-        "the slowest. The time of a case-run is the sum of its calls, without the waits between "
-        "them. Percentiles are by nearest rank: p95 needs 20 calls and p99 needs 100. An upper "
-        "bound is at 95% confidence, and needs 59 and 299.",
+        "The time of a call is that of its request alone. A timeout ranks as the slowest and is "
+        "shown as the limit or more, even if it was given up earlier. The time of a case-run is "
+        "the sum of its calls, without the waits between them. Invalid case-runs are counted but "
+        "not ranked. Questions about the notes only are shown once an arm has run their case.",
+        "",
+        "Percentiles are by nearest rank: p95 needs 20 calls and p99 needs 100. An upper bound "
+        "needs 59 and 299. It is at 95% confidence if the calls are independent, and less sure if "
+        "repeats of a case are pooled.",
         "",
     ]
     for entry in quality["latency"]:
