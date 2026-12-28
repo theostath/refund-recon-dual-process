@@ -338,6 +338,9 @@ The originator took every recommendation.
   rejected 30 of 30 planted sentences and 11 of 40 real ones (5 of these unsure); Jev rejected 28 of 30 and
   4 of 40. Of the 41 that the agent rejected, Jev found 31 (76%, 95% interval 61 to 86%), and of the 29
   others it rejected 1. The counts by code stay the main figure.
+- A-26: D-12 ran after the test split, for $0.065: 22 of 30 right with the reduction, 23 without, 27 answers the
+  same. The table is in `docs/results/hidden-names.md`, not in `recon eval quality`, which does not compare
+  evaluations case by case.
 
 ## AC status
 

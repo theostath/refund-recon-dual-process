@@ -64,9 +64,12 @@ For comparison, simple rules got 23 of the 50 cases right.
   statement. A separate Claude model also read 40 real sentences from development and rejected 11, 5 of
   them unsure, and all 30 sentences with a planted mistake. That is an AI check, not a person's. No person
   finished the audit of Jev as a judge (1 of 70 labelled), so its own rate is not reported.
+- **Hiding names** cost no right answers that we could see: 22 of 30 development cases right with hidden names,
+  23 with shown ones, and the same answer in 27. So few cases show only a loss of about 20 points or more.
 - **Cost of the test:** $0.34, with the judge.
 
-The full reports: [the final test](docs/results/final-test.md), and
+The full reports: [the final test](docs/results/final-test.md),
+[with and without hidden names](docs/results/hidden-names.md), and
 [times and hallucinations](docs/results/latency-and-hallucinations.md), which has the 100 development cases too.
 
 ## Cheatsheet
@@ -197,7 +200,7 @@ still works. Get the task again, or subscribe to it, to follow it further.
 | Look for better thresholds, for free | `uv run recon eval tune` |
 | Let Jev judge what System 2 wrote, **which costs money** | `uv run recon eval judge --live --max-usd 0.10` |
 | Check Jev yourself, in the browser, in one window | `uv run recon eval label --browser` |
-| Read the results | `uv run recon eval report --split test` for the final test, without `--split` for development, and `uv run recon eval quality` for times and hallucinations |
+| Read the results | `uv run recon eval report --split test` for the final test, without `--split` for the newest development run, and `uv run recon eval quality` for times and hallucinations |
 
 These use the folder `var`, so open a new terminal or clear `RECON_DATA_DIR` first. The test split runs only
 if `evaluation/manifest.json` matches the code, prompts, thresholds and data. `recon eval freeze` writes it.
