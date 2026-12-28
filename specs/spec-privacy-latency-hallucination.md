@@ -310,6 +310,10 @@ The originator took every recommendation.
 - A-19: a tool's text is never cut inside a placeholder; `PERSON_12` would become `PERSON_1`.
 - A-20, decided by the originator on 27 December 2026: Sonnet runs last, only if money is left, and not at
   all if the second development pass was needed.
+- A-21, from the check of P4: the days between any two dates of the records count as shown. Before, 71 of 90
+  cases had a right day count that was called a hallucination. The price: of all day counts up to 60, about
+  18% pass by chance over the development cases (amounts to the cent: 0.04% or less). Sums rounded to the
+  euro still count as not shown, and US dates and amounts in words are not read. The report says so.
 
 ## AC status
 
