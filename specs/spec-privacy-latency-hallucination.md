@@ -331,6 +331,13 @@ The originator took every recommendation.
   read or answered. An answer counts only for the sentence that is shown, so a double click labels nothing
   unread, and it is chosen first and saved second, since a saved label stays. Terminal and page go on from
   each other. The code is in `console/`, which the manifest does not freeze.
+- A-25, decided by the originator on 28 December 2026: no person labels the audit of D-20. A fresh Claude
+  Opus agent, which saw only the sentences, their evidence and the three definitions, answered all 70
+  instead. This is one AI checking another, so it does not count as the audit: its answers are not saved as
+  labels, and Jev's own rate stays out of the report. What may be reported, named as an AI check: the agent
+  rejected 30 of 30 planted sentences and 11 of 40 real ones (5 of these unsure); Jev rejected 28 of 30 and
+  4 of 40. Of the 41 that the agent rejected, Jev found 31 (76%, 95% interval 61 to 86%), and of the 29
+  others it rejected 1. The counts by code stay the main figure.
 
 ## AC status
 
