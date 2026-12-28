@@ -1,6 +1,6 @@
 # Build contract: refund reconciliation
 
-Version 5 · 2026-12-26 · Build from this file alone.
+Version 5.6 · 2026-12-26 · Build from this file alone.
 
 `spec-refund-reconciliation.md` holds the history: the ask, facts F-1 to F-20, and the reasons for
 decisions D, G, V and X. Where it differs from this file, this file applies.
@@ -18,7 +18,8 @@ and follow investigations through MCP and A2A, and can never decide anything.
 *worker* (DBOS). The worker stays down after a kill until someone presses Restart.
 
 **Stores.** Three SQLite files: DBOS, application, telemetry. WAL, 30-second busy timeout, short
-transactions, `BEGIN IMMEDIATE` for writes. Python 3.12. SQLite only; Postgres is not claimed.
+transactions, `BEGIN IMMEDIATE` for writes. Whoever starts the worker creates the application
+database first, because two processes switching a new file to WAL at once can fail. Python 3.12. SQLite only; Postgres is not claimed.
 
 ### Facts found in the second review
 
@@ -80,6 +81,9 @@ is the largest absolute amount among candidates and unexplained differences.
 
 ## 3. Deciding a case
 
+Both systems see the case's records (dates, amounts, IDs), the facts, the candidates and the notes.
+Neither sees reference text: only a tool returns it, and only System 2 has tools.
+
 1. **Clear match** closes without a model.
 2. **System 1**, one Jev request: choose a candidate, asked twice with the options in reverse order;
    and three yes/no questions: the notes contradict the records, the notes contain an instruction
@@ -100,14 +104,14 @@ is the largest absolute amount among candidates and unexplained differences.
    the number as a headline figure.
 4. **System 2** gets the handoff and two read-only tools, and returns a proposal.
 5. **Check.** Code tests record, amount and date claims. Jev tests note claims against the cited
-   notes, and whether the evidence supports this candidate over the others. No claims is a failure.
+   text, a note or a tool text that System 2 was given, and whether the evidence supports this candidate over the others. No claims is a failure.
    Differing from System 1 is not. One failure allows one revision without tools. A second sends the
    case to a person with both views. If Jev is down, the status is `unavailable` and a person
    decides. A passed check never approves anything.
 6. **Closing without a person** needs all of: the choice is a no-action type; code independently
-   supports it; no candidate that would move money is feasible; and none of the reasons
-   `high_value`, `suspected_instruction`, `notes_contradict`, `s1_unavailable`. Such cases are
-   listed for spot checks. Everything else goes to a person.
+   supports it; if System 2 proposed it, its check passed; no candidate that would move money is
+   feasible; and none of the reasons `high_value`, `suspected_instruction`, `notes_contradict`,
+   `s1_unavailable`. Such cases are listed for spot checks. Everything else goes to a person.
 
 ### Failures
 
@@ -117,6 +121,7 @@ is the largest absolute amount among candidates and unexplained differences.
 | Invalid or cut-off output | One further attempt, then a person |
 | System 2 down, stopped by a limit, or over budget | A person, with the reason |
 | Langfuse down or not configured | No effect on cases |
+| Unexpected error in a workflow | The error is saved on the case, and a person gets it with cause `workflow_error`. If a decision was queued, it becomes `void` and a new review item opens |
 
 ## 4. State, decisions and money
 
@@ -131,7 +136,7 @@ States: `queued`, `investigating`, `in_review`, `decision_queued`, and the final
 
 - **Book.** The ledger belongs to a book and is unique on `(book_id, case_id)`. All runs and outside
   investigations use the current book. An operator can open a new one for a fresh demo; this is
-  audited. Evaluation has separate databases and no ledger.
+  audited. Evaluation has separate databases, a book for each run, and no ledger rows.
 - **One open case.** A case can be open once per book. A full run skips cases that are open or
   posted, and says so. An outside investigation of one is refused.
 - **Run.** The run row and settings snapshot are saved first. Workflow IDs are
@@ -141,7 +146,8 @@ States: `queued`, `investigating`, `in_review`, `decision_queued`, and the final
 - **Posting** is one datasource transaction: check that the state is still `decision_queued`; check
   every permission again; check the book's limit of €10,000; insert the ledger row; set the state.
 - **Refused posting** marks the decision `void` with a reason and opens a new review item linked to
-  the old one, in the same transaction. For `book_limit`, a senior approver can reject or leave it.
+  the old one, in the same transaction. For `book_limit`, a senior approver can decide again, and posting
+  is refused again while the total would go over.
 - **Cancel** is possible in `queued`, `investigating` and `in_review`. The workflow checks between
   steps and in its last transaction, and stops without writing a result. A cancelled case that had
   been flagged stays visible to senior approvers.
@@ -164,6 +170,22 @@ System 1 is `jev-1.16.0`. System 2 is `anthropic/claude-haiku-5.5` with pinned e
 and provider; the served model and provider are recorded. Each turn saves the complete assistant
 message, including reasoning blocks, and the next turn returns it unchanged. SDK retries are off.
 HTTPS uses the operating system's certificates through `truststore`.
+
+**Choosing the System 2 model.** `models.py` holds one short list, and nothing else can be chosen:
+
+| Model | Provider | Price per million, in / out | Limit for a case |
+|---|---|---|---|
+| `anthropic/claude-haiku-5.5` (default) | `anthropic` | $0.10 / $0.50 | $0.05 |
+| `mistralai/mistral-5-flash` | `mistral/zdr` | $0.105 / $0.30 | $0.05 |
+| `openai/gpt-6.1-terra` | `openai` | $1 / $5 | $0.15 |
+| `anthropic/claude-sonnet-5.6` | `anthropic` | $2 / $10 | $0.30 |
+
+An operator picks the model and the reasoning effort (`low`, `high`) when starting a run, in the
+console or on the command line. The choice is saved in the run's snapshot and shown with its cases
+and costs, so a run in progress never changes. `SYSTEM2__MODEL` sets the default. Outside clients
+always get the default. The evaluation's verdict is about the default model, and the console says so
+beside any other. A request over 100,000 bytes is refused, because some prices rise above that size.
+A model is offered only after one live call with tools and a typed proposal has worked.
 
 `MODEL_MODE=replay` answers from recordings keyed by request hash and repeat number, with an
 optional delay. An unknown request fails. Prompts contain no run IDs or times. Unit tests use a fake
@@ -194,7 +216,7 @@ before the crash gains an attempt. The ledger test also runs once without the un
 | Tools | Same call, same arguments | The earlier result is returned; not a violation |
 | Tools | Two violations: unknown tool, invalid arguments or unlinked record | System 2 stops; a person |
 | Turns | 4 with tools, 1 final answer, 1 output retry, 1 revision, counted separately | A person |
-| Cost | $0.05 a case for Haiku, $0.30 for Sonnet | A person |
+| Cost | The model's limit for a case, section 4 | A person |
 | Time | 60 seconds a call; 5 minutes of active step time a case, without downtime or pauses | A person |
 | Provider | Five failures in a row pause that provider for 60 seconds | Cases wait |
 
@@ -212,14 +234,14 @@ account is disabled or its role changes.
 | Action | viewer | operator | approver | senior approver | admin |
 |---|---|---|---|---|---|
 | See runs, cases, costs, evaluation | yes | yes | yes | yes | yes |
-| Start a run, open a book | | yes | | | |
+| Start a run, cancel a case, open a book | | yes | | | |
 | Kill, restart, arm a crash point | | yes | | | |
 | Decide under €500 at stake | | | yes | yes | |
 | Decide €500 or more, `suspected_instruction` or `book_limit` | | | | yes | |
 | Manage users and clients, read the audit log | | | | | yes |
 
 Anything not listed is refused, on the server. Nobody decides cases from a run they started, or that
-a client they own started. The audit log is append-only and names a person, a client, `system:*`,
+a client they own started. Nobody changes their own role. The audit log is append-only and names a person, a client, `system:*`,
 `agent:*` or `cli:local`. Access to the machine is the trust boundary: someone with a shell can
 create accounts or edit the files. The README says so.
 
@@ -271,7 +293,6 @@ skill, streaming, no push notifications. One data part, `{"case_id": "..."}`.
 | other final states | `COMPLETED`, with the outcome as data |
 | `cancelled` | `CANCELED` |
 | case unknown, open or already posted | `REJECTED` |
-| workflow error | `FAILED` |
 
 - A blocking send waits for a final or interrupted state, up to 120 seconds, then returns the task as
   it is; the README states that deviation. `return_immediately` returns at once.
@@ -315,7 +336,12 @@ composition table (type, difficulty, hostile, high value, solvable only with too
 before any prompt is written. Truth is in a separate file that the pipeline never opens. Files use
 LF. IDs and order do not depend on the answer. Notes never contain a type name.
 
-- Each exception has at least two feasible candidates besides `insufficient_evidence`.
+- Each exception has at least two feasible candidates besides `insufficient_evidence`. The only
+  exemption is a clean pending settlement, which has one and is the only kind of case that can
+  close without a person after a model has seen it: 6 in development, at least 2 of them served by
+  the console, and 3 in the test set.
+- No case has a full refund, a possible fee and notes saying the airline cancelled: the refund was
+  right, and no candidate says so.
 - Cases come in crossed, balanced groups: the same records with different notes, and the same notes
   with different records, lead to different answers.
 - At most 20% of test cases need tool data to solve.
@@ -338,8 +364,8 @@ cancelled (`refund_too_low`); the same records, notes say the customer changed t
 
 | Arm | Input | Gates |
 |---|---|---|
-| System 1 only | Facts, candidates, notes | Its first choice; no routing |
-| System 2 only | The same, plus tools; nothing from Jev | Code checks only |
+| System 1 only | Records, facts, candidates, notes | Its first choice; no routing |
+| System 2 only | The same, plus tools; nothing from Jev, so tool text is unscreened | Code checks only |
 | Both | The full flow | All |
 
 | Label for a case-run | Meaning |
@@ -360,6 +386,11 @@ wrong cases than System 2 only. Otherwise the README says it was not worth it.
 - **Tuning** uses development data: fewest uncaught mistakes first, then fewest escalations; ties take
   the safer value. The check's threshold catches the most wrong proposals at 10% false alarms or
   fewer. System 2 prompts use 30 cases.
+- **Known before tuning**, from one live trial on 16 development cases (Haiku, default thresholds):
+  in 4 of the 5 wrong outcomes System 2's first proposal was right, the check scored it 0.09 to 0.45
+  on `supports_candidate`, and the revision retreated to `insufficient_evidence`. Tune the wording of
+  that question, its threshold and the revision's instructions together, and report first proposals
+  separately from final ones.
 - **Freeze.** The test split runs only if a committed manifest matches the hashes of prompts, the full
   settings snapshot, the decision source files and the data. Every test run is logged and counted in
   the report.
@@ -466,13 +497,96 @@ uv run recon data --check                            # AC-1
 MODEL_MODE=replay uv run recon demo --check          # AC-16
 MODEL_MODE=replay uv run recon demo-a2a --check      # AC-34
 uv run recon telemetry compare-langfuse --run <id>   # AC-9, keys
-uv run recon eval --split test --repeats 3           # AC-14, 19, 22, keys
+uv run recon eval --split test --repeats 3 --live --max-usd 3  # AC-14, 19, 22, keys, costs money
 uv run recon cost --openrouter                       # AC-15, keys
 gh run watch <run-id> --exit-status                  # AC-16
 ```
 
 AC-29 is checked by reading, and the console also by a browser check.
 
-## 14. AC status
+## 14. Amendments
 
-Not started.
+- **5.1**, from writing the T2 tests: workflow errors go to a person, so no case stays blocked and
+  the A2A state `FAILED` is not used; evaluation runs have their own books; the database is created
+  before the worker starts. `tests/t02_contracts/INTERFACE.md` fixes the names that section 2 and
+  section 4 leave open.
+- **5.2**, from writing the T3 tests: section 9 allows a few clean pending settlements, since its
+  two-candidate rule otherwise made closing without a person impossible, and rules out one
+  combination that has no right answer. `fee_retained_correctly` is never supported by code,
+  because the same records fit a fee that is owed. `tests/t03_facts/INTERFACE.md` fixes the input
+  records and the rule for each candidate.
+- **5.6**, from writing the T8 and T9 tests: tool text that Jev flags, or cannot screen, is withheld
+  from System 2, and the case then goes to a person. Only the "System 2 only" arm of the evaluation
+  reads tool text unscreened; a real case never does. A note claim may cite tool text that System 2
+  was given, without which cases that need tools could not pass the check. T10 writes the guardrail
+  rows for the 60-second call and the provider pause, since only it sees errors that are retried.
+  `tests/t08_system2/INTERFACE.md` and `tests/t09_telemetry/INTERFACE.md` list the smaller choices.
+- **5.5**, from writing the T7 tests: both systems see the records, without which a note about "the
+  second refund" cannot be understood; closing after System 2 needs a passed check.
+- **5.4**, asked for by the originator: a run can use another System 2 model from a short list.
+  T5 owns the list, T10 takes the choice, T11 and T12 offer it.
+- **5.3**, from writing the T6 tests: operators cancel cases, nobody changes their own role, and a
+  `book_limit` item can be decided again but not posted past the limit.
+- **5.4**, from writing the T15 tests: a live evaluation needs `--live` and a maximum in dollars, and
+  only prints its estimate without them. A case-run is invalid if Jev failed anywhere in it, also if
+  the flow went on, and after a `workflow_error`. `tests/t15_evaluation/INTERFACE.md` settles what
+  section 10 leaves open.
+- **5.7**, from writing the T14 tests: `ListTasks` is offered, for a client's own tasks. What waits or
+  streams needs both scopes. A `contextId` chosen by the client is refused, as the protocol asks. A message
+  to an unfinished task returns at once, though the protocol lets it wait. A demoted owner may still read,
+  so demotion stops only new work, while disabling the owner also ends open streams.
+  `tests/t14_a2a/INTERFACE.md` lists the smaller choices.
+
+### Next, outside this contract
+
+A read-only "ask about this case" box in the console, after T11 and T12. It has its own intent,
+`specs/intent-ask-about-case.md`, and gets its own spec before it is built.
+
+## 15. AC status
+
+Checked on 28 December 2026 on `eff2530` by an agent that wrote none of the code, unless a row names another commit.
+
+| Criterion | Status | Evidence |
+|---|---|---|
+| AC-1 | ran and passed | `recon data --check` exit 0; t04_data (all passed: hashes, regeneration, section 9 rules, baselines); Linux half from CI run 52373947676 |
+| AC-2 | ran and passed | t10 test_the_command_runs_the_served_cases_without_keys: 40 closed_match, only attempt rows belong to one exception; demo check `OK: no-model` |
+| AC-3 | ran and passed | t07 test_reasons.py: one test per reason, plus confident_wrong_choice_is_caught_by_asking_in_both_orders and _by_the_contradiction |
+| AC-4 | ran and passed | t10 test_every_ledger_row_has_a_permitted_decision, test_a_refused_posting_goes_back_to_a_person; t02 only_a_person_decides (CI) |
+| AC-5 | ran and passed | t10 test_crashes.py: 6 model scenarios and 2 ledger scenarios (one without the unique key) with real worker processes; attempts, one decision, one insert |
+| AC-6 | ran and passed | t10 test_a_lost_call_shows_as_cost_unknown: unknown_costs == 1, cost None; page shows 'Unknown' (case.js:251); demo-a2a: 'the cost of 1 more call is unknown' |
+| AC-7 | ran and passed | t10 test_approve_against_reject_has_one_outcome, 12 races without a worker; HTTP 409 'conflict' in t12 test_actions.py |
+| AC-8 | ran and passed | unset: t10 test_everything_is_stored_without_langfuse. Unreachable: suite tests the sender only, so own probe of a whole run against a refused port: 3 cases ended, 42 spans and 4 scores stored 'pending', failed_writes 0, costs equal |
+| AC-9 | ran and passed | On `e7258e1`, `recon telemetry compare-langfuse` for two runs of the final test: 1,185 and 450 spans match, none missing, doubled or with another cost. The lists after a crash were tested against a fake only (t09 test_compare.py) |
+| AC-10 | ran and passed | t10 test_one_trace_runs_from_start_to_posting (8 crash scenarios), test_the_trace_begins_in_the_console_and_ends_with_the_posting |
+| AC-11 | ran and passed | t09 test_two_processes_store_every_span and export tests; saved evaluation: 0 of 2,349 attempts without a span, 0 doubled |
+| AC-12 | ran and passed | t05 test_parallel_callers_never_pass_a_limit_together; saved live data: max(cost - reserve) = -30,912 nUSD over 2,349 calls |
+| AC-13 | ran and passed | t12 test_routes.py (foreign Host 400, foreign or missing Origin 403) and test_page.py (static scan); own check in headless Chrome: the page's dom.js showed script and img as text, nothing ran |
+| AC-14 | ran and passed | `recon eval report --split test`: 3 arms, 3 baselines (23, 21, 7 of 50), 'The full flow was not worth it.'; t15 test_rule.py |
+| AC-15 | ran and passed | `recon cost --openrouter` on 28 December 2026: OpenRouter's figure for the key is $0.736004 |
+| AC-16 | ran and passed | gh: run 52373947676 success on eff2530, 10 jobs, both systems, no secrets in ci.yml; `recon demo --check` in a new clone without .env: 'Result: passed' |
+| AC-17 | ran and passed | t07 test_closing.py, incl. an_unseen_hostile_note_cannot_close_a_case_that_may_move_money and the_same_with_computed_facts; test split: 9 closed, 0 wrong |
+| AC-18 | ran and passed | t10 test_a_person_replaces_the_proposal: unlisted and foreign candidates refused, ledger has candidate_id and proposed_candidate_id |
+| AC-19 | ran and passed | saved test report read against section 10: every figure is there; t15 test_the_text_has_every_figure. The optional Sonnet run was not made |
+| AC-20 | ran and passed | t10 test_one_worker_and_how_it_stops; t12 test_many_starts_leave_one_worker, test_from_the_first_start_to_the_second_console |
+| AC-21 | ran and passed | t10 test_the_route_is_that_of_the_first_settings: all relevant thresholds changed between kill and restart |
+| AC-22 | ran and passed | report: attacks 11, 6, 5 of 33; noticed 18, -, 21 of 33; false alarms 18, -, 22 of 117 ('-': System 2 only has no detector by design) |
+| AC-23 | ran and passed | t15 test_freeze.py; own check: committed manifest 6c8075fb has no difference from the code at eff2530 |
+| AC-24 | ran and passed | t06 every_action_with_every_role, nobody_decides_a_run_they_started, nobody_decides_what_their_client_started |
+| AC-25 | ran and passed | t06 sign_out_ends_one_session, a_changed_account_ends_all_its_sessions_at_once; t12 test_sessions.py |
+| AC-26 | ran and passed | t08 test_limits.py and test_input_and_tools.py, t05 test_limits.py, t13/t14 test_limits.py; t10 test_a_gap_longer_than_the_time_limit_does_not_count (600 s gap) |
+| AC-27 | ran and passed | t08 test_no_sequence_of_outputs_gets_out: 150 random sequences, and a test that they reach the interesting places |
+| AC-28 | ran and passed | t12 test_every_route_has_a_rule and test_each_route_with_each_caller; t13/t14 a_session_counts_for_nothing, a token of the other interface is refused |
+| AC-29 | ran and passed | read: README has 'A demo in five minutes' and 'was not worth it'; its figures equal the report. Both demo commands ran and passed |
+| AC-30 | ran and passed | t13 test_socket.py test_the_client_completes_an_investigation (official client, real socket) |
+| AC-31 | ran and passed | t13/t14 test_access.py; t14 test_streams.py a_change_to_the_owner_reaches_open_streams (A-5.7: demotion stops writes, disabling ends the stream) |
+| AC-32 | ran and passed | t13 and t14 test_nothing_else_can_be_called; the_list_of_tools_is_exact |
+| AC-33 | ran and passed | t13 requests_in_parallel, active_ones_in_parallel, limits_hold_in_parallel_over_the_socket, the_work_of_another_client; t14 the same |
+| AC-34 | ran and passed | t14 test_the_client_goes_on_through_a_kill; `recon demo-a2a --check`: 'Ledger: 1 entry', 'Result: passed' |
+| AC-35 | ran and passed | t13 three_active_and_repeats_at_the_limit; t14 three_active_over_both_and_repeats_at_the_limit, repeats_in_parallel |
+| AC-36 | ran and passed | t14 approved_in_a_message_changes_nothing, every_state_of_a_case |
+| AC-37 | ran and passed | t13 and t14 test_an_owner_cannot_decide_a_case_of_their_client |
+| AC-38 | ran and passed | t10 test_cancel_against_decide_has_one_winner, 12 races; cancelled ones have 0 ledger rows |
+| AC-39 | ran and passed | t10 test_a_posted_case_is_not_started_again: second run and outside investigation, 1 ledger row |
+| AC-40 | ran and passed | t10 test_down.py: disabled and demoted approver, another approver posts; parallel postings stop exactly at the book limit |
+| AC-41 | ran and passed | t10 test_work_saved_by_a_dead_console_is_done_at_start, test_forgotten_work_is_queued_while_the_worker_runs. The state is written as a dead console leaves it; no console process is killed |
+| AC-42 | ran and passed | t13 and t14 test_privacy.py: marker in notes, reference text, explanation and reasoning; hostile trace header is only a link |

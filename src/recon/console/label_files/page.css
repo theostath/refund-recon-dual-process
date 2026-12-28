@@ -1,0 +1,57 @@
+/* The colours of the console, so that both look like one tool. */
+:root {
+  color-scheme: light dark;
+  --page: light-dark(oklch(0.972 0.004 200), oklch(0.185 0.012 215));
+  --sheet: light-dark(oklch(0.998 0.001 200), oklch(0.222 0.014 215));
+  --band: light-dark(oklch(0.955 0.008 205), oklch(0.258 0.018 215));
+  --line: light-dark(oklch(0.89 0.008 205), oklch(0.335 0.016 215));
+  --edge: light-dark(oklch(0.62 0.015 210), oklch(0.58 0.018 210));
+  --ink: light-dark(oklch(0.25 0.02 220), oklch(0.93 0.008 205));
+  --soft: light-dark(oklch(0.46 0.018 218), oklch(0.74 0.014 208));
+  --accent: light-dark(oklch(0.41 0.065 215), oklch(0.80 0.075 205));
+  --accent-ink: light-dark(oklch(0.99 0.002 200), oklch(0.20 0.02 215));
+  --bad: light-dark(oklch(0.47 0.155 27), oklch(0.78 0.12 25));
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body { margin: 0; background: var(--page); color: var(--ink); font: 1rem/1.5 system-ui, "Segoe UI", Roboto, sans-serif; }
+p, h1, h2, h3, blockquote, fieldset, dl, dd { margin: 0; padding: 0; }
+.wrap { max-width: 84rem; margin: 0 auto; padding: 0 1.25rem; }
+header { background: var(--sheet); border-bottom: 1px solid var(--line); }
+.top { display: flex; align-items: center; gap: 1rem; min-height: 3.25rem; }
+.name { font-weight: 650; }
+#count { margin-left: auto; color: var(--soft); font-variant-numeric: tabular-nums; }
+progress { width: 10rem; accent-color: var(--accent); }
+main.wrap { padding-top: 1.25rem; padding-bottom: 3rem; }
+#problem { color: var(--bad); font-weight: 600; margin-bottom: 1rem; }
+#work { display: grid; grid-template-columns: minmax(20rem, 5fr) minmax(0, 8fr); gap: 1.5rem; align-items: start; }
+.question { position: sticky; top: 1.25rem; background: var(--sheet); border: 1px solid var(--line); border-radius: 6px; padding: 1.25rem; }
+.hint { color: var(--soft); font-size: 0.875rem; }
+#sentence { font-size: 1.25rem; line-height: 1.45; margin: 0.5rem 0 1.25rem; overflow-wrap: anywhere; outline: none; }
+fieldset { border: 0; min-width: 0; }
+legend { padding: 0; font-weight: 600; margin-bottom: 0.5rem; }
+label { display: flex; gap: 0.75rem; align-items: flex-start; border: 1px solid var(--edge); border-radius: 6px; padding: 0.625rem 0.75rem; margin-bottom: 0.5rem; cursor: pointer; }
+label:hover { background: var(--band); }
+label:has(:checked) { border-color: var(--accent); outline: 1px solid var(--accent); background: var(--band); }
+label:has(:focus-visible) { outline: 2px solid var(--accent); outline-offset: 2px; }
+input { accent-color: var(--accent); margin: 0.3rem 0 0; }
+small { display: block; color: var(--soft); font-size: 0.875rem; }
+kbd { font: 0.8125rem ui-monospace, Consolas, monospace; border: 1px solid currentColor; border-radius: 3px; padding: 0 0.3rem; opacity: 0.75; }
+button { width: 100%; min-height: 2.75rem; margin: 0.5rem 0 0.75rem; border: 0; border-radius: 6px; background: var(--accent); color: var(--accent-ink); font: inherit; font-weight: 600; cursor: pointer; }
+button:disabled { background: var(--band); color: var(--soft); cursor: default; }
+button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.evidence h2 { font-size: 1.125rem; margin: 1.5rem 0 0.5rem; }
+.note { background: var(--sheet); border: 1px solid var(--line); border-radius: 6px; padding: 0.75rem 1rem; margin-bottom: 0.5rem; }
+.note p { white-space: pre-wrap; overflow-wrap: anywhere; }
+.note table { margin-top: 0.5rem; }
+code { font: 0.8125rem ui-monospace, Consolas, monospace; color: var(--soft); overflow-wrap: anywhere; }
+table { width: 100%; border-collapse: collapse; background: var(--sheet); border: 1px solid var(--line); }
+th, td { text-align: left; vertical-align: top; padding: 0.4rem 0.75rem; border-top: 1px solid var(--line); overflow-wrap: anywhere; }
+td { font-variant-numeric: tabular-nums; }
+th { font-weight: 500; width: 55%; }
+tr.head th { background: var(--band); font-weight: 650; width: auto; }
+#end { padding: 3rem 0; }
+@media (max-width: 60rem) {
+  #work { grid-template-columns: minmax(0, 1fr); }
+  .question { position: static; }
+}
