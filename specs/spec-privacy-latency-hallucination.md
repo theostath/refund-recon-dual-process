@@ -344,4 +344,21 @@ The originator took every recommendation.
 
 ## AC status
 
-Not started.
+Checked on 28 December 2026 on `eff2530` by an agent that wrote none of the code, unless a row names another commit.
+
+| Criterion | Status | Evidence |
+|---|---|---|
+| AC-P1 | ran and passed | p1 test_real_detector.py: 100.0% of 173 words; whole reduction 357 of 357, 0 of 4,754 others. Held-out set of 176 texts by another agent: 97.5%, reported apart, but measured on cdf56de and not on today's rules (A-17) |
+| AC-P2 | ran and passed | p1 planted_values_are_replaced_in_the_development_cases, no_id_amount_or_date_of_a_served_case_is_replaced |
+| AC-P3 | ran and passed | p2 test_pipeline, test_evaluation, test_old_state; p4 a_name_reaches_neither_the_judge_nor_a_database. Own scan of saved live data: 0 names in 13 reduced runs; the scan does find them in the run without reduction (90 spans) |
+| AC-P4 | ran and passed | p2 test_failures.py a_person_gets_the_case_and_no_model_does |
+| AC-P5 | ran and passed | p1 test_names.py: two_people..., a_full_name_is_one_placeholder..., a_part_of_two_full_names_is_a_third_person |
+| AC-P6 | ran and passed | p2 people_see_names_in_the_proposal, people_see_the_original_notes_and_reference_texts (viewer, operator, approver) |
+| AC-P7 | ran and passed | MODEL_MODE=replay `recon demo --check` in the clone: 8 OK lines, 'Result: passed', exit 0 |
+| AC-P8 | ran and passed | partly: `recon eval quality` has all figures and 'too few' for Haiku, Jev and cases; p3 percentiles at 19, 20, 99, 100. Mistral, GPT and Sonnet (D-16) were never called |
+| AC-P9 | not run | the audit half: 1 of 70 sentences has a person's label (A-25). The counts by kind, arm, first and final are in the report and pass (first 4 of 150 and 7 of 112, final 0 and 0) |
+| AC-P10 | ran and passed | docs/results/hidden-names.md (A-26: not in the command). Recomputed from the saved runs: 22 and 23 of 30, 27 the same, 1 and 2 the other way |
+| AC-P11 | ran and passed | Local records: $0.786546 known, and 3 lost calls of at most $0.010023 in all; about $0.15 earlier by this spec. OpenRouter's own figure for the key: $0.736004 |
+
+### Amendments that were noted here
+

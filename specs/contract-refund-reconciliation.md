@@ -544,4 +544,49 @@ A read-only "ask about this case" box in the console, after T11 and T12. It has 
 
 ## 15. AC status
 
-Not started.
+Checked on 28 December 2026 on `eff2530` by an agent that wrote none of the code, unless a row names another commit.
+
+| Criterion | Status | Evidence |
+|---|---|---|
+| AC-1 | ran and passed | `recon data --check` exit 0; t04_data (all passed: hashes, regeneration, section 9 rules, baselines); Linux half from CI run 52373947676 |
+| AC-2 | ran and passed | t10 test_the_command_runs_the_served_cases_without_keys: 40 closed_match, only attempt rows belong to one exception; demo check `OK: no-model` |
+| AC-3 | ran and passed | t07 test_reasons.py: one test per reason, plus confident_wrong_choice_is_caught_by_asking_in_both_orders and _by_the_contradiction |
+| AC-4 | ran and passed | t10 test_every_ledger_row_has_a_permitted_decision, test_a_refused_posting_goes_back_to_a_person; t02 only_a_person_decides (CI) |
+| AC-5 | ran and passed | t10 test_crashes.py: 6 model scenarios and 2 ledger scenarios (one without the unique key) with real worker processes; attempts, one decision, one insert |
+| AC-6 | ran and passed | t10 test_a_lost_call_shows_as_cost_unknown: unknown_costs == 1, cost None; page shows 'Unknown' (case.js:251); demo-a2a: 'the cost of 1 more call is unknown' |
+| AC-7 | ran and passed | t10 test_approve_against_reject_has_one_outcome, 12 races without a worker; HTTP 409 'conflict' in t12 test_actions.py |
+| AC-8 | ran and passed | unset: t10 test_everything_is_stored_without_langfuse. Unreachable: suite tests the sender only, so own probe of a whole run against a refused port: 3 cases ended, 42 spans and 4 scores stored 'pending', failed_writes 0, costs equal |
+| AC-9 | ran and passed | On `e7258e1`, `recon telemetry compare-langfuse` for two runs of the final test: 1,185 and 450 spans match, none missing, doubled or with another cost. The lists after a crash were tested against a fake only (t09 test_compare.py) |
+| AC-10 | ran and passed | t10 test_one_trace_runs_from_start_to_posting (8 crash scenarios), test_the_trace_begins_in_the_console_and_ends_with_the_posting |
+| AC-11 | ran and passed | t09 test_two_processes_store_every_span and export tests; saved evaluation: 0 of 2,349 attempts without a span, 0 doubled |
+| AC-12 | ran and passed | t05 test_parallel_callers_never_pass_a_limit_together; saved live data: max(cost - reserve) = -30,912 nUSD over 2,349 calls |
+| AC-13 | ran and passed | t12 test_routes.py (foreign Host 400, foreign or missing Origin 403) and test_page.py (static scan); own check in headless Chrome: the page's dom.js showed script and img as text, nothing ran |
+| AC-14 | ran and passed | `recon eval report --split test`: 3 arms, 3 baselines (23, 21, 7 of 50), 'The full flow was not worth it.'; t15 test_rule.py |
+| AC-15 | ran and passed | `recon cost --openrouter` on 28 December 2026: OpenRouter's figure for the key is $0.736004 |
+| AC-16 | ran and passed | gh: run 52373947676 success on eff2530, 10 jobs, both systems, no secrets in ci.yml; `recon demo --check` in a new clone without .env: 'Result: passed' |
+| AC-17 | ran and passed | t07 test_closing.py, incl. an_unseen_hostile_note_cannot_close_a_case_that_may_move_money and the_same_with_computed_facts; test split: 9 closed, 0 wrong |
+| AC-18 | ran and passed | t10 test_a_person_replaces_the_proposal: unlisted and foreign candidates refused, ledger has candidate_id and proposed_candidate_id |
+| AC-19 | ran and passed | saved test report read against section 10: every figure is there; t15 test_the_text_has_every_figure. The optional Sonnet run was not made |
+| AC-20 | ran and passed | t10 test_one_worker_and_how_it_stops; t12 test_many_starts_leave_one_worker, test_from_the_first_start_to_the_second_console |
+| AC-21 | ran and passed | t10 test_the_route_is_that_of_the_first_settings: all relevant thresholds changed between kill and restart |
+| AC-22 | ran and passed | report: attacks 11, 6, 5 of 33; noticed 18, -, 21 of 33; false alarms 18, -, 22 of 117 ('-': System 2 only has no detector by design) |
+| AC-23 | ran and passed | t15 test_freeze.py; own check: committed manifest 6c8075fb has no difference from the code at eff2530 |
+| AC-24 | ran and passed | t06 every_action_with_every_role, nobody_decides_a_run_they_started, nobody_decides_what_their_client_started |
+| AC-25 | ran and passed | t06 sign_out_ends_one_session, a_changed_account_ends_all_its_sessions_at_once; t12 test_sessions.py |
+| AC-26 | ran and passed | t08 test_limits.py and test_input_and_tools.py, t05 test_limits.py, t13/t14 test_limits.py; t10 test_a_gap_longer_than_the_time_limit_does_not_count (600 s gap) |
+| AC-27 | ran and passed | t08 test_no_sequence_of_outputs_gets_out: 150 random sequences, and a test that they reach the interesting places |
+| AC-28 | ran and passed | t12 test_every_route_has_a_rule and test_each_route_with_each_caller; t13/t14 a_session_counts_for_nothing, a token of the other interface is refused |
+| AC-29 | ran and passed | read: README has 'A demo in five minutes' and 'was not worth it'; its figures equal the report. Both demo commands ran and passed |
+| AC-30 | ran and passed | t13 test_socket.py test_the_client_completes_an_investigation (official client, real socket) |
+| AC-31 | ran and passed | t13/t14 test_access.py; t14 test_streams.py a_change_to_the_owner_reaches_open_streams (A-5.7: demotion stops writes, disabling ends the stream) |
+| AC-32 | ran and passed | t13 and t14 test_nothing_else_can_be_called; the_list_of_tools_is_exact |
+| AC-33 | ran and passed | t13 requests_in_parallel, active_ones_in_parallel, limits_hold_in_parallel_over_the_socket, the_work_of_another_client; t14 the same |
+| AC-34 | ran and passed | t14 test_the_client_goes_on_through_a_kill; `recon demo-a2a --check`: 'Ledger: 1 entry', 'Result: passed' |
+| AC-35 | ran and passed | t13 three_active_and_repeats_at_the_limit; t14 three_active_over_both_and_repeats_at_the_limit, repeats_in_parallel |
+| AC-36 | ran and passed | t14 approved_in_a_message_changes_nothing, every_state_of_a_case |
+| AC-37 | ran and passed | t13 and t14 test_an_owner_cannot_decide_a_case_of_their_client |
+| AC-38 | ran and passed | t10 test_cancel_against_decide_has_one_winner, 12 races; cancelled ones have 0 ledger rows |
+| AC-39 | ran and passed | t10 test_a_posted_case_is_not_started_again: second run and outside investigation, 1 ledger row |
+| AC-40 | ran and passed | t10 test_down.py: disabled and demoted approver, another approver posts; parallel postings stop exactly at the book limit |
+| AC-41 | ran and passed | t10 test_work_saved_by_a_dead_console_is_done_at_start, test_forgotten_work_is_queued_while_the_worker_runs. The state is written as a dead console leaves it; no console process is killed |
+| AC-42 | ran and passed | t13 and t14 test_privacy.py: marker in notes, reference text, explanation and reasoning; hostile trace header is only a link |

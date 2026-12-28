@@ -223,7 +223,8 @@ approve.
 ## What it does not protect against
 
 - **Personal data is reduced, not anonymous.** On 176 held-out texts the detector replaced 273 of 280
-  name words (97.5%, 95% interval 94.9 to 98.8%) and 18 of 19 emails, phones, cards and the like. It also
+  name words (97.5%, 95% interval 94.9 to 98.8%) and 18 of 19 emails, phones, cards and the like. This was measured once,
+  before a last change to its list of words that are no names. It also
   replaced 64 of 1,080 other words, and damaged 5 of 82 amounts, dates or IDs. It misses some names that are
   ordinary words, and names disguised on purpose. If the detector fails, no model is asked and a person
   gets the case. The original notes stay on this machine for the approver.
