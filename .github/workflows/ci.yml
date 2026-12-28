@@ -2,7 +2,7 @@ name: CI
 
 on:
   push:
-    branches: [main, develop, "feat/**"]
+    branches: [main, develop]
   pull_request:
     branches: [main, develop]
   workflow_dispatch:
@@ -15,7 +15,7 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  check:
+  lint:
     strategy:
       fail-fast: false
       matrix:
@@ -33,4 +33,31 @@ jobs:
       - run: uv run --no-sync ruff check .
       - run: uv run --no-sync ruff format --check .
       - run: uv run --no-sync mypy src
-      - run: uv run --no-sync pytest
+
+  test:
+    name: test ${{ matrix.part.name }} (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+        # Parts of about the same length. tests/t01_scaffold/test_ci_parts.py fails if a folder is missing.
+        part:
+          - name: models
+            tests: tests/t05_models tests/t06_people tests/t07_system1 tests/t08_system2 tests/p2_pipeline tests/p4_hallucinations
+          - name: workflows
+            tests: tests/t10_workflows tests/t15_evaluation tests/p1_privacy
+          - name: demo
+            tests: tests/t01_scaffold tests/t02_contracts tests/t03_facts tests/t04_data tests/t09_telemetry tests/t11_demo tests/p3_quality
+          - name: interfaces
+            tests: tests/t12_console tests/t13_mcp tests/t14_a2a
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          enable-cache: true
+      - run: uv sync --locked
+      - run: uv run --no-sync pytest --durations=10 ${{ matrix.part.tests }}
