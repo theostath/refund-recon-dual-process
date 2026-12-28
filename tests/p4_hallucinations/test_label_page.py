@@ -8,6 +8,7 @@ from typing import Any
 import pytest
 from p4_judge import answer_as, audit_file, change_audit, label
 from p4_support import NAMES
+from starlette.applications import Starlette
 from starlette.testclient import TestClient
 from t15_world import World
 
@@ -198,7 +199,50 @@ def test_a_damaged_file_is_not_overwritten(judged: World, page: Client) -> None:
     assert path.read_bytes() == damaged
 
 
+def test_every_answer_has_the_headers(page: Client) -> None:
+    """Also a refusal: nothing of a case may stay in a cache."""
+    good = page.get("/next", headers=HEADERS)
+    refused = page.get("/next")
+    wrong = page.post("/label", content=b"{", headers=HEADERS)
+    long = page.post("/label", content=b"x" * 10_001, headers=HEADERS)
+    assert [one.status_code for one in (good, refused, wrong, long)] == [200, 403, 400, 413]
+    for one in (good, refused, wrong, long):
+        assert one.headers["Cache-Control"] == "no-store"
+        assert one.headers["X-Content-Type-Options"] == "nosniff"
+
+
+def test_a_sentence_has_no_invisible_characters(judged: World) -> None:
+    def hide(found: dict[str, Any]) -> None:
+        found["sentences"][0]["text"] = "It\u200b was\u202e late."
+
+    change_audit(judged, hide)
+    with open_page(judged) as page:
+        assert shown(page)["text"] == "It was late."
+
+
 # The command
+
+
+def test_only_this_machine_is_listened_to(monkeypatch: pytest.MonkeyPatch) -> None:
+    asked: list[object] = []
+
+    def refuse(address: object) -> None:
+        asked.append(address)
+        raise OSError
+
+    monkeypatch.setattr(label_page.socket, "create_server", refuse)
+    with pytest.raises(OSError):
+        label_page._serve(Starlette(), 0, lambda _port: None)
+    assert asked == [("127.0.0.1", 0)]
+
+
+def test_ctrl_c_is_the_usual_end(judged: World, monkeypatch: pytest.MonkeyPatch) -> None:
+    def serve(*_arguments: object) -> None:
+        raise KeyboardInterrupt
+
+    monkeypatch.setattr(label_page, "_serve", serve)
+    done = judged.eval("label", "--browser")
+    assert (done.code, done.err) == (0, "")
 
 
 def test_the_command_opens_the_page(judged: World, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -219,6 +263,7 @@ def test_the_command_opens_the_page(judged: World, monkeypatch: pytest.MonkeyPat
     assert (done.code, done.err) == (0, "")
     ((client, address),) = opened
     assert address in done.out and "0 of 70" in done.out
+    assert "one window" in done.out
     start, _, token = address.partition("#")
     assert start == "http://127.0.0.1:8001/" and len(token) >= 32
     found = client.get("/next", headers={"X-Label-Token": token}).json()
