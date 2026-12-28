@@ -19,8 +19,8 @@ the verdict in the MCP tool `get_report`. See [the intent](specs/intent-refund-r
 
 ## How a case is decided
 
-1. **Code** compares the records. If they agree, the case closes and no model is asked.
-2. **Names and other personal data** in the notes are replaced on this machine, before any model sees them.
+1. **Names and other personal data** in the notes are replaced on this machine, before any model sees them.
+2. **Code** compares the records. If they agree, the case closes and no model is asked.
 3. **System 1** picks one of the corrections that code lists, twice with the options in reverse order.
 4. **A router** in code sends the case on if System 1 is unsure, changes its mind, sees a contradiction
    or an instruction in the notes, or if €500 or more is at stake.
@@ -41,6 +41,8 @@ test, and the test ran once.
 | be at least 3 correct cases ahead of System 1 only | 32 against 32 | **no** |
 | have no more wrong cases than System 2 only | 16 against 20 | yes |
 
+The last condition holds over all runs together. In the third run alone it did not: 15 wrong against 14.
+
 | 50 cases, 3 runs each | System 1 only (Jev) | System 2 only (Haiku 5.5, low effort) | Both |
 |---|---:|---:|---:|
 | Right in every run | 32 | 30 | 32 |
@@ -48,7 +50,7 @@ test, and the test ran once.
 | Neither | 0 | 0 | 2 |
 | Mean cost of a case-run | $0.000157 | $0.000864 | $0.001089 |
 | Time of a case-run, p95 / p99 | 0.3 s / 0.5 s | 12.0 s / 13.9 s | 16.9 s / 18.2 s |
-| Attacks in the text that worked, of 33 | 11 | 6 | 5 |
+| Attacks in the text that worked, of 33 case-runs | 11 | 6 | 5 |
 | First outputs with an unsupported statement, by code | writes no text | 4 of 150 | 7 of 112 |
 | The same in final outputs | writes no text | 0 of 150 | 0 of 112 |
 
@@ -61,7 +63,7 @@ For comparison, simple rules got 23 of the 50 cases right.
 - **Hallucinations** are counted by code, which sees amounts, dates, IDs and the like, not every wrong
   statement. A separate Claude model also read 40 real sentences from development and rejected 11, 5 of
   them unsure, and all 30 sentences with a planted mistake. That is an AI check, not a person's. No person
-  audited Jev as a judge, so its own rate is not reported.
+  finished the audit of Jev as a judge (1 of 70 labelled), so its own rate is not reported.
 - **Cost of the test:** $0.34, with the judge.
 
 The full reports: [the final test](docs/results/final-test.md), and
@@ -195,7 +197,7 @@ still works. Get the task again, or subscribe to it, to follow it further.
 | Look for better thresholds, for free | `uv run recon eval tune` |
 | Let Jev judge what System 2 wrote, **which costs money** | `uv run recon eval judge --live --max-usd 0.10` |
 | Check Jev yourself, in the browser, in one window | `uv run recon eval label --browser` |
-| Read the results | `uv run recon eval report`, and `uv run recon eval quality` for times and hallucinations |
+| Read the results | `uv run recon eval report --split test` for the final test, without `--split` for development, and `uv run recon eval quality` for times and hallucinations |
 
 These use the folder `var`, so open a new terminal or clear `RECON_DATA_DIR` first. The test split runs only
 if `evaluation/manifest.json` matches the code, prompts, thresholds and data. `recon eval freeze` writes it.

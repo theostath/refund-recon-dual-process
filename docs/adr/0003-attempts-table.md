@@ -12,7 +12,7 @@ misses it is wrong.
 ## Decision
 
 A row in `attempts` is committed before each call, with a reserve for its cost, and completed afterwards. The
-retries of the SDKs are off; DBOS retries. A lost call shows as "cost unknown" and keeps its reserve.
+retries of the SDKs are off. Our workflow retries, with a DBOS checkpoint for each attempt. A lost call shows as "cost unknown" and keeps its reserve.
 
 ## Rationale
 

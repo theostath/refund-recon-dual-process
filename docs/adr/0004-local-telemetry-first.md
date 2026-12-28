@@ -20,5 +20,5 @@ ourselves was more than a toy project needs.
 
 ## Consequences
 
-Everything is stored twice. `recon telemetry compare-langfuse` compares the two, and lists missing,
+Spans of live runs are stored twice. `recon telemetry compare-langfuse` compares the two, and lists missing,
 uncertain and doubled spans.
