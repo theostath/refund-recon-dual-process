@@ -21,6 +21,8 @@ from typing import Any
 import httpx2
 import sqlalchemy as sa
 from dbos import DBOSClient
+from google.protobuf.message import DecodeError
+from opentelemetry.proto.collector.trace.v1.trace_service_pb2 import ExportTraceServiceRequest
 from p2_cases import leaks, make_case
 from p2_fake import LANGFUSE, REQUESTS
 from p2_worker import WorkerPlan
@@ -69,10 +71,37 @@ _ESCAPE = re.compile(r"\\+u([0-9a-fA-F]{4})")
 _BASE64 = re.compile(r"[A-Za-z0-9+/]{16,}={0,2}")
 
 
+def without_ids(body: bytes) -> bytes:
+    """Spans without their random IDs and their times, whose bytes can read as a short name.
+
+    Anything else, and all that can hold a text, stays as it is.
+    """
+    request = ExportTraceServiceRequest()
+    try:
+        request.ParseFromString(body)
+    except DecodeError:
+        return body
+    if not request.resource_spans or request.SerializeToString() != body:
+        return body
+    for resource in request.resource_spans:
+        for scope in resource.scope_spans:
+            for span in scope.spans:
+                for field in ("trace_id", "span_id", "parent_span_id"):
+                    span.ClearField(field)
+                span.ClearField("start_time_unix_nano")
+                span.ClearField("end_time_unix_nano")
+                for link in span.links:
+                    link.ClearField("trace_id")
+                    link.ClearField("span_id")
+                for event in span.events:
+                    event.ClearField("time_unix_nano")
+    return request.SerializeToString()
+
+
 def readable(value: object) -> str:
     """Everything that a stored value says: escapes and base64 (as in DBOS's pickles) undone."""
     if isinstance(value, bytes):
-        value = value.decode("utf-8", "ignore")
+        value = without_ids(value).decode("utf-8", "ignore")
     text = str(value)
     parts = [text]
     for found in _BASE64.findall(text):
