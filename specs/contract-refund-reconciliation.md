@@ -531,6 +531,11 @@ AC-29 is checked by reading, and the console also by a browser check.
   only prints its estimate without them. A case-run is invalid if Jev failed anywhere in it, also if
   the flow went on, and after a `workflow_error`. `tests/t15_evaluation/INTERFACE.md` settles what
   section 10 leaves open.
+- **5.7**, from writing the T14 tests: `ListTasks` is offered, for a client's own tasks. What waits or
+  streams needs both scopes. A `contextId` chosen by the client is refused, as the protocol asks. A message
+  to an unfinished task returns at once, though the protocol lets it wait. A demoted owner may still read,
+  so demotion stops only new work, while disabling the owner also ends open streams.
+  `tests/t14_a2a/INTERFACE.md` lists the smaller choices.
 
 ### Next, outside this contract
 
