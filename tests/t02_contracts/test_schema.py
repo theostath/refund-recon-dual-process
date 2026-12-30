@@ -40,6 +40,8 @@ COLUMNS = {
     "client_requests": "client_id! interface! request_key! content_hash! run_id case_id "
     "context_id outcome reserve_nusd created_at!",
     "crash_points": "id name! case_id! system! armed_by! armed_at! cleared_at",
+    "questions": "id! run_id! case_id! asked_by! asked_at! question! state! kind answer sources "
+    "names problem case_read_at answered_at workflow_queued_at",
 }
 ACTORS = {
     "books": "opened_by",
@@ -48,6 +50,7 @@ ACTORS = {
     "ledger": "decided_by",
     "audit": "actor",
     "crash_points": "armed_by",
+    "questions": "asked_by",
 }
 
 USER: dict[str, object] = {

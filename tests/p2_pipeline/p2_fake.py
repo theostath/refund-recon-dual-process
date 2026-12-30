@@ -55,7 +55,9 @@ class FakeWorld(httpx2.BaseTransport):
             "hold2" in name and purpose == "system2" and turn == 1
         ):
             self.wait()
-        if purpose == "system2":
+        if purpose == "question":
+            answer = echo(body)
+        elif purpose == "system2":
             answer = _system2(body, name, turn)
         else:
             answer = _jev(body, purpose, name, again)
@@ -75,8 +77,12 @@ class FakeWorld(httpx2.BaseTransport):
 
     def wait(self) -> None:
         """Wait until the test lets go, or kills the process."""
+        self.wait_for("release")
+
+    def wait_for(self, name: str) -> None:
+        """Wait until the test has made the file of this name, or kills the process."""
         deadline = time.monotonic() + HOLD_SECONDS
-        while not (self.folder / "release").exists():
+        while not (self.folder / name).exists():
             assert time.monotonic() < deadline, "nobody let go"
             time.sleep(0.02)
 
@@ -85,6 +91,8 @@ def about(body: dict[str, Any]) -> tuple[str, str]:
     """What a request is for, and its case; a tool's text and bare notes name no case."""
     if "messages" in body:
         data = json.loads(body["messages"][1]["content"])
+        if "untrusted_question" in data:  # a question about a case, which its span does not name
+            return "question", ""
         return "system2", _name(data["records"])
     state, questions = body["state"], body["questions"]
     if "order_a" in questions:
@@ -92,6 +100,26 @@ def about(body: dict[str, Any]) -> tuple[str, str]:
     if "supports_candidate" in questions:
         return "check", _name(state["records"])
     return ("baseline" if "type" in questions else "screen"), ""
+
+
+def echo(body: dict[str, Any]) -> dict[str, Any]:
+    """The answer to a question about a case: the question again, which this kind may have."""
+    question = json.loads(body["messages"][1]["content"])["untrusted_question"]
+    text = json.dumps({"kind": "not_in_records", "text": question, "sources": []})
+    return completion(body, {"role": "assistant", "content": text, "refusal": None}, "stop")
+
+
+def completion(body: dict[str, Any], message: dict[str, Any], finish_reason: str) -> dict[str, Any]:
+    """An answer of OpenRouter with this message."""
+    return {
+        "id": "gen-2",
+        "object": "chat.completion",
+        "created": 1795430642,
+        "model": body["model"],
+        "provider": "Anthropic",
+        "choices": [{"index": 0, "finish_reason": finish_reason, "message": message}],
+        "usage": {"prompt_tokens": 326, "completion_tokens": 57, "cost": 6.11e-05},
+    }
 
 
 def _name(records: dict[str, Any]) -> str:

@@ -98,7 +98,7 @@ def test_every_read_asks_for_the_right_to_view(
         for (method, _), rule in RULES.items()
         if method == "GET" and rule.roles == VIEW and rule.path != "/api/me"
     ]
-    assert len(reads) == 5
+    assert len(reads) == 6
     for path in reads:
         assert viewer.get(path).outcome == (403, "role"), path
 

@@ -59,6 +59,23 @@ def test_default_limits_are_the_contract_values() -> None:
     }
 
 
+def test_questions_have_limits_of_their_own_that_no_run_copies(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """D-8 and D-9 of specs/spec-ask-about-case.md."""
+    assert Settings().questions.model_dump() == {
+        "max_chars": 500,
+        "per_case": 10,
+        "per_day": 40,
+        "open_minutes": 10,
+        "budget_nusd": 500_000_000,
+    }
+    before = Settings().snapshot()
+    monkeypatch.setenv("QUESTIONS__PER_DAY", "3")
+    assert (Settings().questions.per_day, Settings().questions.per_case) == (3, 10)
+    assert Settings().snapshot() == before
+
+
 def test_values_come_from_the_environment(monkeypatch: pytest.MonkeyPatch) -> None:
     for name, value in KEYS.items():
         monkeypatch.setenv(name, value)

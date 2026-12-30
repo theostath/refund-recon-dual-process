@@ -7,7 +7,7 @@ from dataclasses import dataclass, field
 from typing import Any
 
 import pytest
-from p2_cases import IBAN, NOTES, PEOPLE, READABLE_NOTES, REFERENCES
+from p2_cases import CARD, EMAIL, IBAN, NOTES, PEOPLE, PHONE, READABLE_NOTES, REFERENCES
 from p2_fake import INVENTED
 from p2_support import World, database_leaks, leaks_in, strings, wait_until
 
@@ -112,6 +112,57 @@ def test_only_one_column_has_the_names(story: Story) -> None:
     found = database_leaks(story.world.settings.app_db_path)
 
     assert set(found) == {"reductions.names"}
+
+
+@pytest.fixture(scope="module")
+def asked(worlds: Callable[..., World]) -> World:
+    """A case that waits for a person, who has asked about it with everything that is planted.
+
+    The scripted detector is enough: what it finds is not the question here.
+    """
+    made = worlds("one")
+    run_id = made.start("one")
+    made.start_worker("scripted")
+    made.wait(run_id, "one")
+    question_id = made.service.ask_question(
+        actor=made.people["approver"],
+        run_id=run_id,
+        case_id="case-one",
+        question=f"Did Jonas Halvorsen or Maria Lindqvist write from {EMAIL}, call from {PHONE}, "
+        f"pay with {CARD} or give {IBAN}?",
+    )
+    wait_until(lambda: made.rows("questions", id=question_id)[0]["state"] != "queued", "the answer")
+    wait_until(lambda: set(made.question_outbox(question_id)) == {"sent"}, "the spans")
+    return made
+
+
+def test_only_two_more_columns_have_the_names_of_a_question(asked: World) -> None:
+    """The question as it was typed, and what the placeholders in its answer stand for."""
+    found = database_leaks(asked.settings.app_db_path)
+
+    assert set(found) == {"reductions.names", "questions.question", "questions.names"}
+    for column in ("questions.question", "questions.names"):
+        for value in (
+            "jonas",
+            "lindqvist",
+            "306975550142",
+            "4111111111111111",
+            "gb29nwbk60161331926819",
+        ):
+            assert value in found[column], (column, value)
+
+
+def test_no_name_of_a_question_gets_out(asked: World) -> None:
+    (row,) = asked.rows("questions")
+    assert (row["state"], row["kind"]) == ("answered", "not_in_records")  # the echo came back
+    assert "PERSON_1" in row["answer"]
+    (request,) = asked.requests(purpose="question")
+    shown = json.loads(request["body"]["messages"][1]["content"])["untrusted_question"]
+    assert shown == (
+        "Did PERSON_1 or PERSON_2 write from EMAIL_1, call from PHONE_1, pay with CARD_1 "
+        "or give IBAN_1?"
+    )
+    assert asked.leaks() == {}
 
 
 def test_outside_programs_get_no_names_and_no_placeholders(story: Story) -> None:
