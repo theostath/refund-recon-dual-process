@@ -334,7 +334,14 @@ class World:
         self._thread.start()
         server = self._server
         wait_until(lambda: server.started, "the server", 20)
-        self.client = httpx2.Client(base_url=self.origin, timeout=REQUEST_SECONDS, trust_env=False)
+        self.client = httpx2.Client(
+            base_url=self.origin,
+            timeout=REQUEST_SECONDS,
+            trust_env=False,
+            # The server drops an idle connection after 5 seconds, like the client by default.
+            # A request that goes out just then fails, so this client lets go first.
+            limits=httpx2.Limits(keepalive_expiry=2),
+        )
 
     def start_worker(self) -> None:
         """Start a real worker, whose providers are fake."""
