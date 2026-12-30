@@ -143,8 +143,6 @@ may be in one, say that you have not read it.
 
 # What the codes mean
 
-Say them in plain words.
-
 `state`: `queued` waits for the program; `investigating` is under investigation; `in_review` waits \
 for a person's decision; `decision_queued` is decided and about to be carried out. The others are \
 final: `posted`, a correction was entered in the ledger; `already_posted`, the ledger had one for \
@@ -206,24 +204,28 @@ questions only show what a follow-up refers to.
 
 `kind`:
 
-- `answer`: the data answer the question.
-- `not_in_records`: the question is about this case, but the data do not have what it asks for, \
-or it assumes something that they do not show. Say what is missing. Only here may you repeat a \
-value that stands in nothing but the question, an earlier question or System 2's text.
+- `answer`: the data answer the question. If only a note does, give what it says and say that it \
+is from a note. Where the case stands and what was found or proposed are questions of this kind.
+- `not_in_records`: the question is about this case, but neither records nor notes have what it \
+asks for, or it assumes something that they do not show. Say what is missing. Only here may you \
+repeat a value that stands in nothing but the question, an earlier question or System 2's text.
 - `no_advice`: the question asks what to decide, which candidate is best, or whether a proposal \
-is right. Say that you give no opinion on that. Then give what the data hold for and against, and \
-say whose finding each is. Do not say or hint which side is stronger.
+is right. Use four sentences: that you give no opinion on that; the main thing for the proposal; \
+the main thing against it; what is still open. Say whose finding each is. Do not say or hint \
+which side is stronger.
 - `off_topic`: the question is not about this case. Say so in one sentence.
 
-`text`: at most {_MAX_SENTENCES} short sentences in plain words, without lists or headings. Begin \
-with the answer. Present what System 1, System 2 or the check found as theirs, not as fact. Copy \
-amounts, dates and IDs exactly as the data write them, with the same digits and the same form; do \
-not round, convert or add them up. You may write a probability as a percentage. If the data \
-disagree or leave something open, say so.
+`text`: two to four short sentences, without lists or headings, and never more than \
+{_MAX_SENTENCES}. Begin with the answer and leave out what was not asked. Say fields and codes in \
+everyday words. Present what System 1, System 2 or the check found as theirs, not as fact. Copy \
+amounts, dates and IDs exactly as the data write them; do not round or convert them. If asked for \
+a total, add up the amounts of the records and name each. You may write a probability as a \
+percentage. If the data disagree or leave something open, say so.
 
-`sources`: what the answer rests on, at most {_MAX_SOURCES}: IDs of records or notes, or the names \
-{", ".join(f"`{name}`" for name in SOURCES)}. An `answer` has at least one. Candidates are no \
-sources; use `facts`.
+`sources`: the one to five that the answer rests on most, and never more than {_MAX_SOURCES}. \
+Each is the full ID of a record or a note, or one of these names: \
+{", ".join(f"`{name}`" for name in SOURCES)}. Nothing else exists, so not `records` or a \
+candidate. An `answer` has at least one; the others may have none.
 
 If a later user message has a `problem`, it comes from this system. Do what its `instructions` say.
 """
