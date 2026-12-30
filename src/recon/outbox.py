@@ -26,6 +26,7 @@ from pydantic import SecretStr
 
 from recon import store
 from recon.config import Settings
+from recon.domain import QUESTION
 from recon.telemetry import (
     State,
     StoredSpan,
@@ -75,19 +76,29 @@ def _client(transport: httpx2.BaseTransport | None) -> httpx2.Client:
 # Old spans
 
 
-def withhold(engine: sa.Engine, *, runs: Collection[str], evaluations: Collection[str]) -> None:
+def withhold(
+    engine: sa.Engine,
+    *,
+    runs: Collection[str],
+    evaluations: Collection[str],
+    questions: Collection[str] = (),
+) -> None:
     """Never send what may have a text from before the reduction of personal data.
 
     A waiting span may go if it belongs to one of these runs. A model call without a run may go if
-    its workflow ID names one of these evaluations by manifest hash. Other spans without a run,
-    those of DBOS, have no text of a case.
+    its workflow ID names one of these evaluations by manifest hash or one of these questions.
+    Other spans without a run, those of DBOS, have no text of a case.
     """
 
     def may_go(run_id: str | None, workflow_id: str | None, attempt_id: str | None) -> bool:
         if run_id is not None:
             return run_id in runs
+        if attempt_id is None:
+            return True
         parts = (workflow_id or "").split(":")
-        return attempt_id is None or any(part in evaluations for part in parts)
+        if parts[0] == QUESTION:
+            return ":".join(parts[1:]) in questions
+        return any(part in evaluations for part in parts)
 
     columns = span_table.c
     query = (

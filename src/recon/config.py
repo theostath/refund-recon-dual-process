@@ -68,6 +68,16 @@ class System2Settings(_Part):
     case_cost_nusd: int = 50_000_000
 
 
+class QuestionSettings(_Part):
+    """Limits of the questions that people ask about a case. No run copies them."""
+
+    max_chars: int = 500
+    per_case: int = 10  # for each person and case of one run
+    per_day: int = 40  # for each person and UTC day
+    open_minutes: int = 10
+    budget_nusd: int = 500_000_000
+
+
 class RunSnapshot(_Part):
     """The settings a run was started with: no key, and no budget."""
 
@@ -105,6 +115,7 @@ class Settings(BaseSettings):
     limits: Limits = Limits()
     system1: System1Settings = System1Settings()
     system2: System2Settings = System2Settings()
+    questions: QuestionSettings = QuestionSettings()
 
     @property
     def budget_nusd(self) -> int:

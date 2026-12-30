@@ -34,10 +34,16 @@ RULES: dict[tuple[str, str], Rule] = {
     ("GET", "/api/runs"): Rule(VIEW, "/api/runs"),
     ("GET", "/api/cases"): Rule(VIEW, "/api/cases"),
     ("GET", "/api/runs/{run_id}/cases/{case_id}"): Rule(VIEW, CASE, NOWHERE),
+    ("GET", "/api/runs/{run_id}/cases/{case_id}/questions"): Rule(
+        VIEW, f"{CASE}/questions", NOWHERE
+    ),
     ("GET", "/api/audit"): Rule(ADMIN, "/api/audit"),
     ("POST", "/api/runs"): Rule(OPERATOR, "/api/runs", NOWHERE, {"case_ids": ["case-nowhere"]}),
     ("POST", "/api/runs/{run_id}/cases/{case_id}/cancel"): Rule(
         OPERATOR, f"{CASE}/cancel", NOWHERE
+    ),
+    ("POST", "/api/runs/{run_id}/cases/{case_id}/questions"): Rule(  # `ask`, which all have
+        VIEW, f"{CASE}/questions", NOWHERE, {"question": "Why?"}
     ),
     ("POST", "/api/books"): Rule(OPERATOR, "/api/books"),
     ("POST", "/api/crash-points"): Rule(

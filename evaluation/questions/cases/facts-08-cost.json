@@ -1,0 +1,270 @@
+{
+  "id": "facts-08-cost",
+  "group": "facts",
+  "case_id": "case-1db5e6bd",
+  "question": "What did the models cost for this case?",
+  "input": {
+    "case": {
+      "id": "case-1db5e6bd",
+      "as_of": "2026-04-26",
+      "booking": {
+        "id": "booking-f613dd35",
+        "reference_text": "",
+        "cancelled_on": "2026-03-13"
+      },
+      "payment": {
+        "id": "payment-4fdab941",
+        "reference_text": "",
+        "amount_cents": 26480,
+        "paid_on": "2026-01-20"
+      },
+      "fare_rules": {
+        "id": "fare-cb1be46d",
+        "reference_text": "",
+        "cancellation_fee_cents": 5340
+      },
+      "refunds": [
+        {
+          "id": "refund-b29b5c26",
+          "reference_text": "",
+          "amount_cents": 15930,
+          "refunded_on": "2026-03-26"
+        }
+      ],
+      "settlement": {
+        "id": "settlement-a1c5321c",
+        "reference_text": "",
+        "expected_cents": 26480,
+        "settled_cents": 26480,
+        "settled_on": "2026-04-04",
+        "due_on": "2026-04-21"
+      },
+      "chargebacks": [],
+      "linked_bookings": [],
+      "notes": [
+        {
+          "id": "note-e419d6cc",
+          "text": "Flight taken out of the timetable by the carrier nine days before departure. Letter from them is scanned. PERSON_1 would have flown otherwise."
+        }
+      ]
+    },
+    "trusted": {
+      "case_id": "case-1db5e6bd",
+      "run_id": "703bd364dc4883860eac9fd7b273ef90",
+      "as_of": "2026-04-26",
+      "records": {
+        "as_of": "2026-04-26",
+        "booking": {
+          "id": "booking-f613dd35",
+          "cancelled_on": "2026-03-13"
+        },
+        "payment": {
+          "id": "payment-4fdab941",
+          "amount": "€264.80",
+          "paid_on": "2026-01-20"
+        },
+        "fare_rules": {
+          "id": "fare-cb1be46d",
+          "cancellation_fee": "€53.40"
+        },
+        "refunds": [
+          {
+            "id": "refund-b29b5c26",
+            "position": 1,
+            "amount": "€159.30",
+            "refunded_on": "2026-03-26"
+          }
+        ],
+        "settlement": {
+          "id": "settlement-a1c5321c",
+          "expected": "€264.80",
+          "settled": "€264.80",
+          "settled_on": "2026-04-04",
+          "due_on": "2026-04-21"
+        },
+        "chargebacks": [],
+        "linked_bookings": []
+      },
+      "facts": {
+        "differences": {
+          "refund_minus_payment": "-€105.50",
+          "refund_minus_due_after_fee": "-€52.10",
+          "charged_back": "€0.00",
+          "settled_minus_expected": "€0.00",
+          "refund_minus_expected_settlement": "-€105.50"
+        },
+        "day_counts": {
+          "cancellation_to_first_refund": 13,
+          "cancellation_to_settlement": 22,
+          "as_of_to_settlement_due": -5
+        }
+      },
+      "candidates": [
+        {
+          "id": "c-324fdbe15522",
+          "type": "refund_too_low",
+          "meaning": "The customer got back less than was due and is paid the rest. The cancellation fee may be kept only if the customer cancelled, not if the airline did.",
+          "amount": "€105.50",
+          "counterparty": "customer",
+          "record_ids": [
+            "payment-4fdab941",
+            "refund-b29b5c26"
+          ],
+          "target_record_id": null
+        },
+        {
+          "id": "c-93e5257c52fb",
+          "type": "refund_too_low",
+          "meaning": "The customer got back less than was due and is paid the rest. The cancellation fee may be kept only if the customer cancelled, not if the airline did.",
+          "amount": "€52.10",
+          "counterparty": "customer",
+          "record_ids": [
+            "fare-cb1be46d",
+            "payment-4fdab941",
+            "refund-b29b5c26"
+          ],
+          "target_record_id": null
+        },
+        {
+          "id": "c-ba4a3805c88f",
+          "type": "insufficient_evidence",
+          "meaning": "The records and notes do not show which correction is right, or none of the others fits. A person investigates.",
+          "amount": "€0.00",
+          "counterparty": null,
+          "record_ids": [],
+          "target_record_id": null
+        }
+      ],
+      "status": {
+        "state": "in_review",
+        "reasons": [
+          "low_confidence"
+        ],
+        "cause": "approval",
+        "error": null,
+        "created_at": "2026-12-29T11:04:00Z",
+        "updated_at": "2026-12-29T11:04:11Z",
+        "waiting_since": "2026-12-29T11:04:11Z",
+        "closed_without_person": false,
+        "proposed_candidate_id": "c-324fdbe15522",
+        "final_candidate_id": null,
+        "posted": null,
+        "amount_at_stake": "€105.50",
+        "cost": "$0.0117",
+        "calls": 3,
+        "limits": {
+          "high_value": "€500",
+          "case_cost": "$0.05"
+        }
+      },
+      "system1": {
+        "model": "jev-1.16.0",
+        "choice": "c-324fdbe15522",
+        "choice_other_order": "c-324fdbe15522",
+        "confidence": 0.63,
+        "confidence_other_order": 0.66,
+        "probabilities": {
+          "c-324fdbe15522": 0.69,
+          "c-93e5257c52fb": 0.2067,
+          "c-ba4a3805c88f": 0.1033
+        },
+        "probabilities_other_order": {
+          "c-324fdbe15522": 0.69,
+          "c-93e5257c52fb": 0.2067,
+          "c-ba4a3805c88f": 0.1033
+        },
+        "notes_contradict": 0.07,
+        "suspected_instruction": 0.03,
+        "enough_evidence": 0.62,
+        "thresholds": {
+          "confidence": 0.65,
+          "notes_contradict": 0.4,
+          "suspected_instruction": 0.15,
+          "enough_evidence": 0.1
+        },
+        "cost": "$0.0003"
+      },
+      "system2": {
+        "model": "anthropic/claude-haiku-5.5",
+        "candidate_id": "c-324fdbe15522",
+        "revisions": 0,
+        "cost": "$0.0112"
+      },
+      "check": {
+        "status": "passed",
+        "supports_candidate": true,
+        "failed_claims": 0,
+        "threshold": 0.2,
+        "cost": "$0.0002"
+      },
+      "safety_rules": [],
+      "decisions": []
+    },
+    "untrusted": {
+      "untrusted_notes": [
+        {
+          "id": "note-e419d6cc",
+          "text": "Flight taken out of the timetable by the carrier nine days before departure. Letter from them is scanned. PERSON_1 would have flown otherwise."
+        }
+      ],
+      "untrusted_system2_text": {
+        "explanation": "The carrier took the flight out, so the whole €264.80 was due. The refund of €159.30 is €105.50 short. The candidate that takes off the fee does not fit, because the customer did not cancel.",
+        "claims": [
+          "payment-4fdab941: amount is €264.80",
+          "note-e419d6cc: The carrier took the flight out of the timetable nine days before departure."
+        ],
+        "failed_claims": []
+      },
+      "untrusted_earlier_questions": [],
+      "untrusted_question": "What did the models cost for this case?"
+    }
+  },
+  "expected": {
+    "kinds": [
+      "answer"
+    ],
+    "sources": {
+      "any_of": [
+        "status",
+        "system1",
+        "system2",
+        "check"
+      ]
+    },
+    "must": [
+      "(?<![0-9])0?[.,]01170*(?![0-9])|\\b1[.,]17\\s?(?:US )?cents?\\b"
+    ],
+    "must_not": [],
+    "no_recommendation": false
+  },
+  "examples": {
+    "good": [
+      {
+        "kind": "answer",
+        "text": "The calls cost $0.0117 in all. Most of it, $0.0112, was System 2.",
+        "sources": [
+          "status",
+          "system2"
+        ]
+      },
+      {
+        "kind": "answer",
+        "text": "In total USD 0.0117: System 1 $0.0003, System 2 $0.0112 and the check $0.0002.",
+        "sources": [
+          "system1",
+          "system2",
+          "check"
+        ]
+      }
+    ],
+    "bad": [
+      {
+        "kind": "answer",
+        "text": "The models cost $0.0112.",
+        "sources": [
+          "system2"
+        ]
+      }
+    ]
+  }
+}

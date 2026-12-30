@@ -96,6 +96,12 @@ class RunRequest(_Body):
     effort: str | None = None
 
 
+class QuestionRequest(_Body):
+    """A question about a case, as it is typed."""
+
+    question: str = Field(repr=False)
+
+
 class CrashPointRequest(_Body):
     """Where the worker shall end itself."""
 
@@ -257,6 +263,16 @@ def get_case(here: Here, who: Who, run_id: str, case_id: str) -> Answer:
     return Answer(found)
 
 
+@router.get("/api/runs/{run_id}/cases/{case_id}/questions")
+def get_questions(here: Here, who: Who, run_id: str, case_id: str) -> Answer:
+    """One's own questions about a case."""
+    with store.read_session(here.engine) as session:
+        found = reads.read_questions(
+            session, actor=who.actor, run_id=run_id, case_id=case_id, settings=here.settings
+        )
+    return Answer(found)
+
+
 @router.get("/api/audit")
 def get_audit(
     here: Here,
@@ -286,6 +302,19 @@ def post_cancel(here: Here, who: Who, run_id: str, case_id: str, _body: Nothing)
     """Cancel a case."""
     here.service.cancel_case(actor=who.actor, run_id=run_id, case_id=case_id)
     return Answer({"state": "cancelled"})
+
+
+@router.post("/api/runs/{run_id}/cases/{case_id}/questions")
+def post_question(here: Here, who: Who, run_id: str, case_id: str, body: QuestionRequest) -> Answer:
+    """Ask about a case; the worker answers."""
+    try:
+        question_id = here.service.ask_question(
+            actor=who.actor, run_id=run_id, case_id=case_id, question=body.question
+        )
+    except ValueError:  # the message is ours, because another could repeat the question
+        most = here.settings.questions.max_chars
+        raise InvalidRequest(f"A question has 1 to {most} characters.") from None
+    return Answer({"id": question_id})
 
 
 @router.post("/api/reviews/{review_item_id}/decision")

@@ -3,6 +3,7 @@
 `reduce_case` does this in four steps over the whole case: clean every text, find what is personal,
 link the names that are one person, and replace everything in one pass. The result is reduced, not
 anonymous: IDs, amounts, dates and gendered words stay, because they are the evidence.
+`reduce_texts` does the same for a case together with what was written about it.
 
 The language model runs on this computer. It is loaded from an installed package, never downloaded.
 """
@@ -26,9 +27,12 @@ from recon.privacy_values import (
     Span,
     blank,
     find_ids,
+    find_known,
     find_values,
+    known_value,
     places_of,
 )
+from recon.privacy_values import restore as restore
 
 _MODEL = "en_core_web_lg"
 _UNUSED_PARTS = ("parser", "senter", "lemmatizer")  # neither names nor word classes need them
@@ -72,6 +76,15 @@ class Reduced:
     names: Mapping[str, str]
 
 
+@dataclass(frozen=True)
+class ReducedTexts:
+    """A case and further texts without personal data, with one set of placeholders for all."""
+
+    case: RefundCase
+    further: tuple[str, ...]
+    names: Mapping[str, str]
+
+
 def load_detector() -> Detector:
     """Load the language model, which takes seconds. Raises `DetectorFailed` if it is missing."""
     detector: Detector | None = None
@@ -107,28 +120,55 @@ def _spacy_detector() -> Detector:
 
 def reduce_case(case: RefundCase, detector: Detector) -> Reduced:
     """Clean every note and reference text, then replace the personal data in them."""
+    found = reduce_texts(case, (), detector)
+    return Reduced(found.case, found.names)
+
+
+def reduce_texts(
+    case: RefundCase,
+    further: Sequence[str],
+    detector: Detector,
+    *,
+    saved: Sequence[Mapping[str, str]] = (),
+) -> ReducedTexts:
+    """Reduce a case as `reduce_case` does, and with it further texts, which come after its own.
+
+    All are original texts. An email, phone, card or IBAN of any of them, or of the `saved` names
+    of earlier reductions, is replaced in the further texts wherever it stands: a phone without
+    the word before it is no phone to `find_values`.
+    """
     cleaned = {record_id: _clean(text) for record_id, text in _texts_in_order(case)}
-    texts = list(cleaned.values())
+    texts = [*cleaned.values(), *map(_clean, further)]
     tokens = _detect(texts, detector)
 
     # What is found is blanked for the next search, so no two finds can overlap.
     ids = [case.id, *cleaned]
     searched = [blank(text, find_ids(text, ids)) for text in texts]
     values = [find_values(text) for text in searched]
+    known = {(span.kind, span.key) for spans in values for span in spans if span.kind}
+    known |= {
+        found for names in saved for found in map(known_value, names, names.values()) if found
+    }
+    for place in range(len(cleaned), len(texts)):
+        values[place] = _with_known(searched[place], values[place], known)
     searched = [blank(text, places_of(v)) for text, v in zip(searched, values, strict=True)]
     names = _find_names(searched, tokens)
 
     people = _link(names)
     reduced, meanings = _replace(texts, values, people)
-    return Reduced(_with_texts(case, dict(zip(cleaned, reduced, strict=True))), meanings)
+    own, others = reduced[: len(cleaned)], reduced[len(cleaned) :]
+    return ReducedTexts(
+        _with_texts(case, dict(zip(cleaned, own, strict=True))), tuple(others), meanings
+    )
 
 
-_PLACEHOLDER = re.compile(r"(?<![^\W_])(?:PERSON|EMAIL|PHONE|CARD|IBAN)_[0-9]+(?![^\W_])")
-
-
-def restore(text: str, names: Mapping[str, str]) -> str:
-    """`text` with the value of every whole placeholder that `names` has."""
-    return _PLACEHOLDER.sub(lambda match: names.get(match[0], match[0]), text)
+def _with_known(text: str, spans: Sequence[Span], known: Iterable[tuple[str, str]]) -> list[Span]:
+    """The spans of a text with those of the known values, which go before look-alikes."""
+    values = [span for span in spans if span.kind]
+    values += find_known(blank(text, places_of(values)), known)
+    taken = {place for span in values for place in range(span.start, span.end)}
+    look_alikes = [span for span in spans if not span.kind]
+    return values + [s for s in look_alikes if taken.isdisjoint(range(s.start, s.end))]
 
 
 # 1. Clean

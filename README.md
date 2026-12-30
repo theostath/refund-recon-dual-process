@@ -11,10 +11,11 @@ twice. Langfuse gets traces and costs of live runs; a full copy stays on this ma
 synthetic, and no real money moves.
 
 **Status:** the pipeline, the crash demos, the web console, the MCP server, the A2A interface, the
-reduction of personal data and the evaluation work. Still to come: the "ask about this case" box, and
-the verdict in the MCP tool `get_report`. See [the intent](specs/intent-refund-reconciliation.md),
+reduction of personal data, questions about a case and the evaluation work. Still to come: the verdict
+in the MCP tool `get_report`. See [the intent](specs/intent-refund-reconciliation.md),
 [the build contract](specs/contract-refund-reconciliation.md),
-[the spec for privacy, latency and hallucinations](specs/spec-privacy-latency-hallucination.md) and
+[the spec for privacy, latency and hallucinations](specs/spec-privacy-latency-hallucination.md),
+[the spec for questions about a case](specs/spec-ask-about-case.md) and
 [the decisions](docs/adr/).
 
 ## How a case is decided
@@ -144,6 +145,18 @@ browser window for the second one.
 | Worker and ledger | The worker, test crashes, the ledger book, the budget, recorded steps |
 | Audit log | Who did what (`admin` only) |
 
+### Ask about a case
+
+On the page of a case, the box **Ask about this case** takes a question in your own words, such as "Which
+records show the difference?". Claude Haiku answers from the data of that case, with links to what the answer
+rests on. It gives no advice and decides nothing.
+
+- It needs live mode and a running worker, and **costs money**: $0.0005 a question on average.
+- You can ask 10 questions about a case and 40 a day, one at a time. All questions together stop at $0.50.
+- Only you see your questions. The last three about the same case go along, so "And the second one?" works.
+- Names are hidden before the model sees them, also in the question. Still, do not type personal data
+  that the case does not have.
+
 ### Let another program in (MCP)
 
 While `recon serve` runs, its MCP server is at `http://127.0.0.1:8000/mcp`, for programs on this
@@ -200,10 +213,13 @@ still works. Get the task again, or subscribe to it, to follow it further.
 | Look for better thresholds, for free | `uv run recon eval tune` |
 | Let Jev judge what System 2 wrote, **which costs money** | `uv run recon eval judge --live --max-usd 0.10` |
 | Check Jev yourself, in the browser, in one window | `uv run recon eval label --browser` |
+| See how good the answers to questions about a case are | `uv run recon eval questions`; with `--live --max-usd 0.70` it asks again what has changed, **which costs money** |
 | Read the results | `uv run recon eval report --split test` for the final test, without `--split` for the newest development run, and `uv run recon eval quality` for times and hallucinations |
 
 These use the folder `var`, so open a new terminal or clear `RECON_DATA_DIR` first. The test split runs only
 if `evaluation/manifest.json` matches the code, prompts, thresholds and data. `recon eval freeze` writes it.
+The questions about a case changed the code after the final test. So the committed manifest is now only the record
+of that test, and the test split does not run again before a new development run is frozen.
 
 ### When something looks wrong
 
@@ -228,6 +244,13 @@ approve.
   replaced 64 of 1,080 other words, and damaged 5 of 82 amounts, dates or IDs. It misses some names that are
   ordinary words, and names disguised on purpose. If the detector fails, no model is asked and a person
   gets the case. The original notes stay on this machine for the approver.
+- **An answer about a case can be wrong.** 27 of 30 test questions were answered well in all of three tries, with
+  instructions that were improved on the same questions ([results](docs/results/questions-about-a-case.md)). Code
+  refuses amounts, dates, IDs, percentages and times that the case does not show. It does not see a wrong
+  conclusion from right figures, a wrong name of a record, or an invented bare number such as a flight number.
+- **Personal data typed into a question can get through.** The detector hid all 21 words of names that the case does
+  not have, 19 of 21 in lower case, and 2 of 3 phone numbers without a hint that they are one. Langfuse gets
+  the question in the same reduced form.
 - **Hostile text can still mislead a model.** So no model can approve or post anything, and System 2 can
   only read. A confident mistake of System 1 that raises no reason is not caught by the router.
 - **Someone with a shell on this machine** can create accounts and edit the files. The console, MCP and

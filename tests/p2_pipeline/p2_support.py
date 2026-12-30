@@ -39,6 +39,8 @@ PASSWORD = "a long password"
 PORT = 8765
 ORIGIN = f"http://127.0.0.1:{PORT}"
 COOKIE = "recon_session"
+# What people read and typed is kept here, and nowhere else.
+NAME_COLUMNS = frozenset({"reductions.names", "questions.question", "questions.names"})
 PEOPLE = {
     "viewer": "viewer",
     "operator": "operator",
@@ -328,6 +330,14 @@ class World:
         with contextlib.closing(sqlite3.connect(self.settings.telemetry_db_path)) as connection:
             return [row[0] for row in connection.execute(query, (run_id,))]
 
+    def question_outbox(self, question_id: str) -> list[str]:
+        """The state of each queued span of a question, which has no run."""
+        query = (
+            "SELECT state FROM outbox JOIN spans ON spans.id = outbox.span WHERE workflow_id = ?"
+        )
+        with contextlib.closing(sqlite3.connect(self.settings.telemetry_db_path)) as connection:
+            return [row[0] for row in connection.execute(query, (f"question:{question_id}",))]
+
     def workflow(self, run_id: str, name: str) -> str | None:
         """What DBOS says about a case's workflow."""
         return self.workflow_status(case_workflow_id(run_id, f"case-{name}"))
@@ -345,12 +355,12 @@ class World:
         return found[0].status if found else None
 
     def leaks(self) -> dict[str, list[str]]:
-        """Every place outside the table `reductions` that has a planted word."""
+        """Every place that has a planted word and is not `NAME_COLUMNS`, where they belong."""
         found: dict[str, list[str]] = {}
         settings = self.settings
         for path in (settings.app_db_path, settings.dbos_db_path, settings.telemetry_db_path):
             for place, words in database_leaks(path).items():
-                if place != "reductions.names":
+                if place not in NAME_COLUMNS:
                     found[f"{path.stem}/{place}"] = words
         for number, request in enumerate(self.requests()):
             if words := leaks_in(json.dumps(request["body"])):

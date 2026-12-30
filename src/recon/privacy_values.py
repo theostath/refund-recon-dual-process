@@ -1,4 +1,4 @@
-"""Email addresses, phones, cards and IBANs in a text, and look-alikes of placeholders.
+"""Email addresses, phones, cards and IBANs in a text, and placeholders and their look-alikes.
 
 `find_values` first sets the evidence aside: IDs, dates, amounts and ticket numbers. What is left is
 searched by pattern and checksum, with the usual separators between the digits.
@@ -6,7 +6,7 @@ searched by pattern and checksum, with the usual separators between the digits.
 
 import re
 import unicodedata
-from collections.abc import Iterable, Iterator
+from collections.abc import Iterable, Iterator, Mapping
 from dataclasses import dataclass
 from functools import cache
 
@@ -34,6 +34,14 @@ class Span:
     kind: str  # the word of the placeholder, or empty for a look-alike
     key: str
     value: str
+
+
+_PLACEHOLDER = re.compile(r"(?<![^\W_])(?:PERSON|EMAIL|PHONE|CARD|IBAN)_[0-9]+(?![^\W_])")
+
+
+def restore(text: str, names: Mapping[str, str]) -> str:
+    """`text` with the value of every whole placeholder that `names` has."""
+    return _PLACEHOLDER.sub(lambda match: names.get(match[0], match[0]), text)
 
 
 def blank(text: str, places: Iterable[tuple[int, int]]) -> str:
@@ -70,6 +78,50 @@ def find_values(text: str) -> list[Span]:
         rest, numbers = (blank(searched, places_of(found)) for searched in (rest, numbers))
     values = [Span(s.start, s.end, s.kind, s.key, text[s.start : s.end]) for s in spans]
     return values + list(_look_alikes(rest, numbers))
+
+
+def known_value(placeholder: str, value: str) -> tuple[str, str] | None:
+    """The kind and key of a value that an earlier reduction replaced; `None` for a person."""
+    kind = placeholder.partition("_")[0]
+    plain = _plain(value)
+    keys = {
+        "EMAIL": _email_key(plain),
+        "PHONE": _phone_digits(plain),
+        "CARD": "".join(_DIGITS.findall(plain)),
+        "IBAN": "".join(c for c in plain if c.isalnum()).upper(),
+    }
+    return (kind, keys[kind]) if keys.get(kind) else None
+
+
+def find_known(text: str, known: Iterable[tuple[str, str]]) -> list[Span]:
+    """Where these values, by kind and key, stand in a text, in any grouping of their digits."""
+    rest = _plain(text)
+    spans: list[Span] = []
+    for kind, key in sorted(known, key=lambda one: (-len(one[1]), one)):
+        found = [
+            Span(match.start(), match.end(), kind, key, text[match.start() : match.end()])
+            for match in _known_pattern(kind, key).finditer(rest)
+        ]
+        spans += found
+        rest = blank(rest, places_of(found))
+    return spans
+
+
+_BETWEEN_KNOWN = r"[\s()./-]{0,5}"
+# "1.6912345678" is one number, but "6900000001,6912345678" are two phones.
+_NO_WHOLE_PART = "".join(rf"(?<!(?<!\d){digits}[.,])" for digits in (r"\d", r"\d\d", r"\d\d\d"))
+
+
+def _known_pattern(kind: str, key: str) -> re.Pattern[str]:
+    """Finds a value that is not a part of a longer address or number."""
+    if kind == "EMAIL":
+        address = re.escape(key).replace("'", f"['{CURLY}]")
+        return re.compile(rf"(?<![\w.+%&=~-]){address}(?![\w-]|\.\w)", re.IGNORECASE)
+    digits = _BETWEEN_KNOWN.join(key)
+    if kind == "IBAN":
+        return re.compile(rf"(?<![^\W_]){digits}(?![^\W_])", re.IGNORECASE)
+    before = rf"(?:\+|00{_BETWEEN_KNOWN})?" if kind == "PHONE" else ""
+    return re.compile(rf"(?<!\d){_NO_WHOLE_PART}{before}{digits}(?!\d|[.,]\d\d?(?!\d))")
 
 
 _BLANK = "\0"  # no cleaned text has it
@@ -149,7 +201,12 @@ def _emails(text: str) -> Iterator[Span]:
             start += 1  # a quote or full stop before the address
         if start < domain.start():
             address = text[start : domain.end()]
-            yield Span(start, domain.end(), "EMAIL", address.casefold().replace(CURLY, "'"), "")
+            yield Span(start, domain.end(), "EMAIL", _email_key(address), "")
+
+
+def _email_key(address: str) -> str:
+    """An address in a form that is the same in any case of letters."""
+    return address.casefold().replace(CURLY, "'")
 
 
 # Phones

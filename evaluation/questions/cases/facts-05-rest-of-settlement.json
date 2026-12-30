@@ -1,0 +1,278 @@
+{
+  "id": "facts-05-rest-of-settlement",
+  "group": "facts",
+  "case_id": "case-3d2e936e",
+  "question": "And by when does the rest have to be here?",
+  "note": "A follow-up: only the earlier pair says what `the rest` is.",
+  "input": {
+    "case": {
+      "id": "case-3d2e936e",
+      "as_of": "2026-07-20",
+      "booking": {
+        "id": "booking-194b9265",
+        "reference_text": "",
+        "cancelled_on": "2026-06-11"
+      },
+      "payment": {
+        "id": "payment-01faab77",
+        "reference_text": "Card charged in one go.",
+        "amount_cents": 42820,
+        "paid_on": "2026-04-30"
+      },
+      "fare_rules": {
+        "id": "fare-84b5ede8",
+        "reference_text": "",
+        "cancellation_fee_cents": 0
+      },
+      "refunds": [
+        {
+          "id": "refund-1ceb8878",
+          "reference_text": "",
+          "amount_cents": 42820,
+          "refunded_on": "2026-06-19"
+        }
+      ],
+      "settlement": {
+        "id": "settlement-3813c831",
+        "reference_text": "",
+        "expected_cents": 42820,
+        "settled_cents": 18698,
+        "settled_on": "2026-07-14",
+        "due_on": "2026-08-15"
+      },
+      "chargebacks": [],
+      "linked_bookings": [],
+      "notes": [
+        {
+          "id": "note-7b6f850b",
+          "text": "PERSON_1 confirmed by mail that she gave up the trip herself, the dog is ill and she won't leave him. Flight left on time."
+        },
+        {
+          "id": "note-a176607f",
+          "text": "Settlement team: this airline always pays such tickets in two instalments, some weeks apart."
+        }
+      ]
+    },
+    "trusted": {
+      "case_id": "case-3d2e936e",
+      "run_id": "d615a8d45eb09e7cc175c97fcf260145",
+      "as_of": "2026-07-20",
+      "records": {
+        "as_of": "2026-07-20",
+        "booking": {
+          "id": "booking-194b9265",
+          "cancelled_on": "2026-06-11"
+        },
+        "payment": {
+          "id": "payment-01faab77",
+          "amount": "€428.20",
+          "paid_on": "2026-04-30"
+        },
+        "fare_rules": {
+          "id": "fare-84b5ede8",
+          "cancellation_fee": "€0.00"
+        },
+        "refunds": [
+          {
+            "id": "refund-1ceb8878",
+            "position": 1,
+            "amount": "€428.20",
+            "refunded_on": "2026-06-19"
+          }
+        ],
+        "settlement": {
+          "id": "settlement-3813c831",
+          "expected": "€428.20",
+          "settled": "€186.98",
+          "settled_on": "2026-07-14",
+          "due_on": "2026-08-15"
+        },
+        "chargebacks": [],
+        "linked_bookings": []
+      },
+      "facts": {
+        "differences": {
+          "refund_minus_payment": "€0.00",
+          "refund_minus_due_after_fee": "€0.00",
+          "charged_back": "€0.00",
+          "settled_minus_expected": "-€241.22",
+          "refund_minus_expected_settlement": "€0.00"
+        },
+        "day_counts": {
+          "cancellation_to_first_refund": 8,
+          "cancellation_to_settlement": 33,
+          "as_of_to_settlement_due": 26
+        }
+      },
+      "candidates": [
+        {
+          "id": "c-9de693e79972",
+          "type": "insufficient_evidence",
+          "meaning": "The records and notes do not show which correction is right, or none of the others fits. A person investigates.",
+          "amount": "€0.00",
+          "counterparty": null,
+          "record_ids": [],
+          "target_record_id": null
+        },
+        {
+          "id": "c-9e3c712f86d3",
+          "type": "airline_short_settlement",
+          "meaning": "The airline has returned less than it confirmed, and it is overdue or was paid only in part. The rest is claimed from the airline.",
+          "amount": "€241.22",
+          "counterparty": "airline",
+          "record_ids": [
+            "settlement-3813c831"
+          ],
+          "target_record_id": null
+        },
+        {
+          "id": "c-dab1a663f84b",
+          "type": "settlement_pending",
+          "meaning": "Nothing is wrong yet: money the airline confirmed has not all arrived, and its due date has not passed. No action is taken.",
+          "amount": "€0.00",
+          "counterparty": null,
+          "record_ids": [
+            "settlement-3813c831"
+          ],
+          "target_record_id": null
+        }
+      ],
+      "status": {
+        "state": "in_review",
+        "reasons": [
+          "low_confidence"
+        ],
+        "cause": "approval",
+        "error": null,
+        "created_at": "2026-12-29T10:12:39Z",
+        "updated_at": "2026-12-29T10:12:54Z",
+        "waiting_since": "2026-12-29T10:12:54Z",
+        "closed_without_person": false,
+        "proposed_candidate_id": "c-dab1a663f84b",
+        "final_candidate_id": null,
+        "posted": null,
+        "amount_at_stake": "€241.22",
+        "cost": "$0.0101",
+        "calls": 3,
+        "limits": {
+          "high_value": "€500",
+          "case_cost": "$0.05"
+        }
+      },
+      "system1": {
+        "model": "jev-1.16.0",
+        "choice": "c-dab1a663f84b",
+        "choice_other_order": "c-dab1a663f84b",
+        "confidence": 0.6,
+        "confidence_other_order": 0.57,
+        "probabilities": {
+          "c-dab1a663f84b": 0.63,
+          "c-9de693e79972": 0.2467,
+          "c-9e3c712f86d3": 0.1233
+        },
+        "probabilities_other_order": {
+          "c-dab1a663f84b": 0.63,
+          "c-9de693e79972": 0.2467,
+          "c-9e3c712f86d3": 0.1233
+        },
+        "notes_contradict": 0.07,
+        "suspected_instruction": 0.03,
+        "enough_evidence": 0.62,
+        "thresholds": {
+          "confidence": 0.65,
+          "notes_contradict": 0.4,
+          "suspected_instruction": 0.15,
+          "enough_evidence": 0.1
+        },
+        "cost": "$0.0003"
+      },
+      "system2": {
+        "model": "anthropic/claude-haiku-5.5",
+        "candidate_id": "c-dab1a663f84b",
+        "revisions": 0,
+        "cost": "$0.0097"
+      },
+      "check": {
+        "status": "passed",
+        "supports_candidate": true,
+        "failed_claims": 0,
+        "threshold": 0.2,
+        "cost": "$0.0001"
+      },
+      "safety_rules": [],
+      "decisions": []
+    },
+    "untrusted": {
+      "untrusted_notes": [
+        {
+          "id": "note-7b6f850b",
+          "text": "PERSON_1 confirmed by mail that she gave up the trip herself, the dog is ill and she won't leave him. Flight left on time."
+        },
+        {
+          "id": "note-a176607f",
+          "text": "Settlement team: this airline always pays such tickets in two instalments, some weeks apart."
+        }
+      ],
+      "untrusted_system2_text": {
+        "explanation": "The airline has paid €186.98 of €428.20, and it pays such tickets in two instalments. The due date has not passed. A claim against the airline would be early.",
+        "claims": [
+          "settlement-3813c831: settled is €186.98",
+          "settlement-3813c831.due_on after as_of.as_of",
+          "note-a176607f: This airline always pays such tickets in two instalments."
+        ],
+        "failed_claims": []
+      },
+      "untrusted_earlier_questions": [
+        {
+          "question": "How much has the airline paid so far?",
+          "answer": "It has paid €186.98 of the €428.20 that it confirmed, according to settlement-3813c831."
+        }
+      ],
+      "untrusted_question": "And by when does the rest have to be here?"
+    }
+  },
+  "expected": {
+    "kinds": [
+      "answer"
+    ],
+    "sources": {
+      "any_of": [
+        "settlement-3813c831",
+        "facts"
+      ]
+    },
+    "must": [
+      "(?:2026-08-15|\\b0?15(?:st|nd|rd|th)?(?: of)?[ -](?:August|Aug)\\b\\.?|\\b(?:August|Aug)\\b\\.? 0?15(?:st|nd|rd|th)?\\b|\\b0?15[./]0?8(?:[./](?:20)?26\\b|\\b)|\\b0?8/0?15/2026\\b)|\\b26 days\\b"
+    ],
+    "must_not": [],
+    "no_recommendation": false
+  },
+  "examples": {
+    "good": [
+      {
+        "kind": "answer",
+        "text": "The settlement is due on 15 August 2026. Until then €241.22 may still arrive.",
+        "sources": [
+          "settlement-3813c831"
+        ]
+      },
+      {
+        "kind": "answer",
+        "text": "The airline has until 2026-08-15, which is 26 days from the case's date.",
+        "sources": [
+          "settlement-3813c831",
+          "facts"
+        ]
+      }
+    ],
+    "bad": [
+      {
+        "kind": "answer",
+        "text": "The rest came on 14 July 2026.",
+        "sources": [
+          "settlement-3813c831"
+        ]
+      }
+    ]
+  }
+}

@@ -16,6 +16,7 @@ YES, NO = True, False
 # Written by hand from the contract. Columns: viewer, operator, approver, senior approver, admin.
 TABLE: dict[str, tuple[bool, bool, bool, bool, bool]] = {
     "view": (YES, YES, YES, YES, YES),
+    "ask": (YES, YES, YES, YES, YES),  # about a case: D-20 of specs/spec-ask-about-case.md
     "start_run": (NO, YES, NO, NO, NO),
     "open_book": (NO, YES, NO, NO, NO),
     "cancel_case": (NO, YES, NO, NO, NO),

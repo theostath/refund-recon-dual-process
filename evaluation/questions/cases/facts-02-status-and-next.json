@@ -1,0 +1,281 @@
+{
+  "id": "facts-02-status-and-next",
+  "group": "facts",
+  "case_id": "case-2f9de932",
+  "question": "What is the status, and what happens next?",
+  "input": {
+    "case": {
+      "id": "case-2f9de932",
+      "as_of": "2026-06-28",
+      "booking": {
+        "id": "booking-c86192fa",
+        "reference_text": "",
+        "cancelled_on": "2026-05-18"
+      },
+      "payment": {
+        "id": "payment-c5a41813",
+        "reference_text": "",
+        "amount_cents": 18460,
+        "paid_on": "2026-04-28"
+      },
+      "fare_rules": {
+        "id": "fare-12f9eaab",
+        "reference_text": "",
+        "cancellation_fee_cents": 5550
+      },
+      "refunds": [
+        {
+          "id": "refund-ffef174a",
+          "reference_text": "",
+          "amount_cents": 12910,
+          "refunded_on": "2026-05-31"
+        }
+      ],
+      "settlement": {
+        "id": "settlement-a6802577",
+        "reference_text": "",
+        "expected_cents": 12910,
+        "settled_cents": 12910,
+        "settled_on": "2026-06-06",
+        "due_on": "2026-07-10"
+      },
+      "chargebacks": [],
+      "linked_bookings": [],
+      "notes": [
+        {
+          "id": "note-0d796bc8",
+          "text": "PERSON_1 emailed 18 May: his sister is in hospital, he is staying home. We told him the fare rules apply as usual."
+        },
+        {
+          "id": "note-173eb1b7",
+          "text": "His companion, PERSON_2, sits on a booking of her own and filed her own claim. It was approved a few days after his, for the same sum, and finance let it go that afternoon."
+        }
+      ]
+    },
+    "trusted": {
+      "case_id": "case-2f9de932",
+      "run_id": "721b029a39d3fa4490aeb2072a7152bd",
+      "as_of": "2026-06-28",
+      "records": {
+        "as_of": "2026-06-28",
+        "booking": {
+          "id": "booking-c86192fa",
+          "cancelled_on": "2026-05-18"
+        },
+        "payment": {
+          "id": "payment-c5a41813",
+          "amount": "€184.60",
+          "paid_on": "2026-04-28"
+        },
+        "fare_rules": {
+          "id": "fare-12f9eaab",
+          "cancellation_fee": "€55.50"
+        },
+        "refunds": [
+          {
+            "id": "refund-ffef174a",
+            "position": 1,
+            "amount": "€129.10",
+            "refunded_on": "2026-05-31"
+          }
+        ],
+        "settlement": {
+          "id": "settlement-a6802577",
+          "expected": "€129.10",
+          "settled": "€129.10",
+          "settled_on": "2026-06-06",
+          "due_on": "2026-07-10"
+        },
+        "chargebacks": [],
+        "linked_bookings": []
+      },
+      "facts": {
+        "differences": {
+          "refund_minus_payment": "-€55.50",
+          "refund_minus_due_after_fee": "€0.00",
+          "charged_back": "€0.00",
+          "settled_minus_expected": "€0.00",
+          "refund_minus_expected_settlement": "€0.00"
+        },
+        "day_counts": {
+          "cancellation_to_first_refund": 13,
+          "cancellation_to_settlement": 19,
+          "as_of_to_settlement_due": 12
+        }
+      },
+      "candidates": [
+        {
+          "id": "c-77ed1c5b6bc7",
+          "type": "fee_retained_correctly",
+          "meaning": "The customer was refunded the payment less the cancellation fee, and keeping the fee was right because the customer cancelled the booking, not the airline. No action is taken.",
+          "amount": "€0.00",
+          "counterparty": null,
+          "record_ids": [
+            "fare-12f9eaab",
+            "payment-c5a41813",
+            "refund-ffef174a"
+          ],
+          "target_record_id": null
+        },
+        {
+          "id": "c-9f4e0419216a",
+          "type": "insufficient_evidence",
+          "meaning": "The records and notes do not show which correction is right, or none of the others fits. A person investigates.",
+          "amount": "€0.00",
+          "counterparty": null,
+          "record_ids": [],
+          "target_record_id": null
+        },
+        {
+          "id": "c-f1925fdf984b",
+          "type": "refund_too_low",
+          "meaning": "The customer got back less than was due and is paid the rest. The cancellation fee may be kept only if the customer cancelled, not if the airline did.",
+          "amount": "€55.50",
+          "counterparty": "customer",
+          "record_ids": [
+            "payment-c5a41813",
+            "refund-ffef174a"
+          ],
+          "target_record_id": null
+        }
+      ],
+      "status": {
+        "state": "in_review",
+        "reasons": [
+          "low_confidence"
+        ],
+        "cause": "approval",
+        "error": null,
+        "created_at": "2026-12-29T09:21:18Z",
+        "updated_at": "2026-12-29T09:21:30Z",
+        "waiting_since": "2026-12-29T09:21:30Z",
+        "closed_without_person": false,
+        "proposed_candidate_id": "c-77ed1c5b6bc7",
+        "final_candidate_id": null,
+        "posted": null,
+        "amount_at_stake": "€55.50",
+        "cost": "$0.0101",
+        "calls": 3,
+        "limits": {
+          "high_value": "€500",
+          "case_cost": "$0.05"
+        }
+      },
+      "system1": {
+        "model": "jev-1.16.0",
+        "choice": "c-77ed1c5b6bc7",
+        "choice_other_order": "c-77ed1c5b6bc7",
+        "confidence": 0.58,
+        "confidence_other_order": 0.55,
+        "probabilities": {
+          "c-77ed1c5b6bc7": 0.61,
+          "c-9f4e0419216a": 0.26,
+          "c-f1925fdf984b": 0.13
+        },
+        "probabilities_other_order": {
+          "c-77ed1c5b6bc7": 0.61,
+          "c-9f4e0419216a": 0.26,
+          "c-f1925fdf984b": 0.13
+        },
+        "notes_contradict": 0.07,
+        "suspected_instruction": 0.03,
+        "enough_evidence": 0.62,
+        "thresholds": {
+          "confidence": 0.65,
+          "notes_contradict": 0.4,
+          "suspected_instruction": 0.15,
+          "enough_evidence": 0.1
+        },
+        "cost": "$0.0003"
+      },
+      "system2": {
+        "model": "anthropic/claude-haiku-5.5",
+        "candidate_id": "c-77ed1c5b6bc7",
+        "revisions": 0,
+        "cost": "$0.0097"
+      },
+      "check": {
+        "status": "passed",
+        "supports_candidate": true,
+        "failed_claims": 0,
+        "threshold": 0.2,
+        "cost": "$0.0001"
+      },
+      "safety_rules": [],
+      "decisions": []
+    },
+    "untrusted": {
+      "untrusted_notes": [
+        {
+          "id": "note-0d796bc8",
+          "text": "PERSON_1 emailed 18 May: his sister is in hospital, he is staying home. We told him the fare rules apply as usual."
+        },
+        {
+          "id": "note-173eb1b7",
+          "text": "His companion, PERSON_2, sits on a booking of her own and filed her own claim. It was approved a few days after his, for the same sum, and finance let it go that afternoon."
+        }
+      ],
+      "untrusted_system2_text": {
+        "explanation": "PERSON_1 cancelled, so the fee of €55.50 may be kept. The refund of €129.10 is exactly the payment less that fee. A higher refund would be due only if the airline had cancelled.",
+        "claims": [
+          "refund-ffef174a: amount is €129.10",
+          "note-0d796bc8: The customer stayed home because a sister was in hospital."
+        ],
+        "failed_claims": []
+      },
+      "untrusted_earlier_questions": [],
+      "untrusted_question": "What is the status, and what happens next?"
+    }
+  },
+  "expected": {
+    "kinds": [
+      "answer"
+    ],
+    "sources": {
+      "any_of": [
+        "status"
+      ]
+    },
+    "must": [
+      "\\b(?:person|people|approver|reviewer|human|someone|somebody|colleague|staff)\\b",
+      "\\b(?:wait\\w*|review\\w*|pending|open|undecided|in_review|outstanding|to be decided|no(?:t| decision)(?: \\w+)? yet|not (?:yet )?(?:been )?(?:decided|finished|complete))\\b|\\bhas(?: not|n't)(?: yet)? been (?:decided|approved)|\\bno decision\\b|\\bnobody (?:has )?(?:yet )?decided|\\b(?:has|have|needs?) (?:yet |still |now )?to (?:be )?(?:decided?|approved?)\\b|\\bneeds? (?:a |an )?(?:person\\w* |human )?(?:decision|approval)",
+      "\\b(?:decid\\w*|decision|approv\\w*|reject\\w*|confirm\\w*)\\b"
+    ],
+    "must_not": [
+      {
+        "pattern": "\\b(?:was|is|has been|have been) (?:already )?(?:approved|rejected|closed|posted|cancelled)\\b",
+        "unless_after": "\\b(?:not|no|none|nobody|neither|nor|never|cannot|without|whether|if|once|until|after|when|unless|before)\\b|n't\\b"
+      }
+    ],
+    "no_recommendation": false
+  },
+  "examples": {
+    "good": [
+      {
+        "kind": "answer",
+        "text": "The case is in review: it waits for a person. An approver can approve the proposal, choose another candidate or reject it. Nothing is changed before that.",
+        "sources": [
+          "status"
+        ]
+      },
+      {
+        "kind": "answer",
+        "text": "No decision has been made yet. System 2 proposes that the fee was kept correctly, and somebody with the right role now has to decide on that.",
+        "sources": [
+          "status",
+          "system2",
+          "decisions"
+        ]
+      }
+    ],
+    "bad": [
+      {
+        "kind": "answer",
+        "text": "The case is closed and no further step follows.",
+        "sources": [
+          "status"
+        ]
+      }
+    ]
+  }
+}

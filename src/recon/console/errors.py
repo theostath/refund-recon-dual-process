@@ -13,6 +13,7 @@ from starlette.responses import Response
 from recon import store
 from recon.models import InvalidCall
 from recon.permissions import PermissionDenied
+from recon.service import QuestionsOff
 from recon.supervisor import NoWorker, WorkerFailed
 
 
@@ -102,6 +103,22 @@ async def _conflict(_request: Request, error: store.StateConflict) -> Answer:
     return problem(409, "conflict", message, state=error.state)
 
 
+async def _question_open(_request: Request, _error: store.QuestionOpen) -> Answer:
+    """One question at a time."""
+    return problem(409, "question_open", "Your last question has no answer yet.")
+
+
+async def _questions_off(_request: Request, _error: QuestionsOff) -> Answer:
+    """Saved answers have none to a new question."""
+    return problem(409, "replay", "A replay shows saved answers, so no question can be asked.")
+
+
+async def _question_limit(_request: Request, error: store.QuestionLimit) -> Answer:
+    """No more questions about this case, or today."""
+    about = "about this case" if error.limit == "case" else "today"
+    return problem(429, "question_limit", f"You cannot ask any more questions {about}.")
+
+
 async def _no_worker(_request: Request, _error: NoWorker) -> Answer:
     """Nothing to kill."""
     return problem(409, "no_worker", "No worker is running.")
@@ -122,5 +139,8 @@ def add_handlers(app: FastAPI) -> None:
     app.exception_handler(PermissionDenied)(_denied)
     app.exception_handler(store.NotFound)(_not_found)
     app.exception_handler(store.StateConflict)(_conflict)
+    app.exception_handler(store.QuestionOpen)(_question_open)
+    app.exception_handler(store.QuestionLimit)(_question_limit)
+    app.exception_handler(QuestionsOff)(_questions_off)
     app.exception_handler(NoWorker)(_no_worker)
     app.exception_handler(WorkerFailed)(_worker_failed)

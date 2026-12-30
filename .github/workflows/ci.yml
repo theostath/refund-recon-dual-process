@@ -49,7 +49,7 @@ jobs:
           - name: demo
             tests: tests/t01_scaffold tests/t02_contracts tests/t03_facts tests/t04_data tests/t09_telemetry tests/t11_demo tests/p3_quality
           - name: interfaces
-            tests: tests/t12_console tests/t13_mcp tests/t14_a2a
+            tests: tests/t12_console tests/t13_mcp tests/t14_a2a tests/q1_questions
     runs-on: ${{ matrix.os }}
     timeout-minutes: 20
     steps:

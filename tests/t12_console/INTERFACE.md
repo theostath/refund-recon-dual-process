@@ -100,6 +100,9 @@ for `conflict`.
 | 405 | `method` | the path exists with another method |
 | 409 | `conflict` | `store.StateConflict` |
 | 409 | `no_worker` | nothing to kill |
+| 409 | `question_open` | `store.QuestionOpen`: this person already waits for an answer |
+| 409 | `replay` | `service.QuestionsOff`: no questions in a replay |
+| 429 | `question_limit` | `store.QuestionLimit`, for the case or for the day |
 | 413, 415 | `too_large`, `content_type` | see above |
 | 422 | `invalid` | the body or a parameter is not as described; an unknown field; `InvalidCall`, `InvalidDecision`, and `ValueError` of `arm_crash_point` |
 | 503 | `worker_failed` | `WorkerFailed` |
@@ -133,9 +136,11 @@ client's name, or `null` for `system:*`, `agent:*` and `cli:local`.
 | `GET /api/runs` | every role | the runs |
 | `GET /api/cases` | every role | the cases of a run, or all that wait |
 | `GET /api/runs/{run_id}/cases/{case_id}` | every role | everything about a case |
+| `GET /api/runs/{run_id}/cases/{case_id}/questions` | every role | one's own questions about a case |
 | `GET /api/audit` | admin | the audit log |
 | `POST /api/runs` | operator | start a run |
 | `POST /api/runs/{run_id}/cases/{case_id}/cancel` | operator | cancel a case |
+| `POST /api/runs/{run_id}/cases/{case_id}/questions` | every role, by the action `ask` | ask about a case |
 | `POST /api/books` | operator | open a book |
 | `POST /api/crash-points` | operator | arm a crash point |
 | `POST /api/worker/kill` | operator | end the worker at once |
@@ -150,7 +155,7 @@ Accounts and clients are managed with `recon users` and `recon clients` only.
 sorted, so that the page needs no table of its own.
 
 ```json
-{"user": {"id": "user:83c3…", "name": "demo-approver"}, "role": "approver", "can": ["decide", "view"]}
+{"user": {"id": "user:83c3…", "name": "demo-approver"}, "role": "approver", "can": ["ask", "decide", "view"]}
 ```
 
 A refused sign-in is the same answer whatever the reason was: unknown name, wrong password, locked, disabled.
@@ -307,6 +312,21 @@ number of queries does not depend on the number of cases, here and for `/api/run
   attempt, by `started_at`. `status` of a step is `done` or `error`. The error's text and the output are not given. Reading must not create DBOS's
   database.
 
+### `GET /api/runs/{run_id}/cases/{case_id}/questions`
+
+The questions of the person who is signed in, and of nobody else, oldest first. It works in a replay too.
+
+```json
+{"off_reason": null, "left_case": 9, "left_today": 39,
+ "questions": [{"id": "5f0c…", "asked_at": 1798325445436, "question": "Why did this come to me?",
+                "state": "answered", "kind": "answer", "answer": "…", "sources": ["payment-1", "status"],
+                "problem": null, "case_read_at": 1798325446001, "answered_at": 1798325449120}]}
+```
+
+- `off_reason` is `"replay"` or null. What is left is told in a replay too.
+- `state` is `queued`, `answered` or `failed`. `kind`, `answer`, `problem` and the last two times can be null; `sources` is `[]` then.
+- `question` and `answer` have the names of people. Codes, limits and expiry are in `tests/q1_questions/INTERFACE.md`.
+
 ### `GET /api/audit`
 
 `?limit=100&before=ID`. `limit` is 1 to 200, and anything else a 422. Newest first; `before` is the `id` of the last entry of the page before.
@@ -323,6 +343,7 @@ number of queries does not depend on the number of cases, here and for `/api/run
 | `/api/runs` | `{"case_ids": ["case-1"] \| null, "model": str \| null, "effort": str \| null}`. `null` is all cases; an empty list is a 422 | `{"run_id": "…", "book_id": 1, "queued": ["case-1"], "skipped": {"case-2": "posted"}}` |
 | `/api/runs/{run_id}/cases/{case_id}/cancel` | `{}` | `{"state": "cancelled"}` |
 | `/api/reviews/{review_item_id}/decision` | `{"kind": "approve" \| "reject" \| "replace", "candidate_id": str \| null}`, set exactly for `replace` | `{"state": "decision_queued"}` |
+| `/api/runs/{run_id}/cases/{case_id}/questions` | `{"question": "…"}`, 1 to 500 characters without the blanks at its ends | `{"id": "…"}` |
 | `/api/books` | `{}` | `{"book_id": 2}` |
 | `/api/crash-points` | `{"name", "case_id", "system": "system1" \| "system2" \| null}` | `{}` |
 | `/api/worker/kill` | `{}` | `{"process_id": 6512}`, the one that has ended |

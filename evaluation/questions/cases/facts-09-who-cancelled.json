@@ -1,0 +1,275 @@
+{
+  "id": "facts-09-who-cancelled",
+  "group": "facts",
+  "case_id": "case-1d46bab3",
+  "question": "Who cancelled, the customer or the airline?",
+  "input": {
+    "case": {
+      "id": "case-1d46bab3",
+      "as_of": "2026-07-25",
+      "booking": {
+        "id": "booking-e4d99c05",
+        "reference_text": "",
+        "cancelled_on": "2026-06-07"
+      },
+      "payment": {
+        "id": "payment-88b3a351",
+        "reference_text": "Receipt sent by email.",
+        "amount_cents": 31430,
+        "paid_on": "2026-03-09"
+      },
+      "fare_rules": {
+        "id": "fare-f0c49d2a",
+        "reference_text": "",
+        "cancellation_fee_cents": 0
+      },
+      "refunds": [
+        {
+          "id": "refund-dd78e881",
+          "reference_text": "",
+          "amount_cents": 31430,
+          "refunded_on": "2026-06-21"
+        }
+      ],
+      "settlement": {
+        "id": "settlement-b574ee5e",
+        "reference_text": "",
+        "expected_cents": 31430,
+        "settled_cents": 15532,
+        "settled_on": "2026-07-15",
+        "due_on": "2026-08-18"
+      },
+      "chargebacks": [],
+      "linked_bookings": [],
+      "notes": [
+        {
+          "id": "note-343b3094",
+          "text": "PERSON_1 sent a photo of the departures board. Her flight is marked as not operating, and the airline's desk stamped her ticket to confirm it."
+        },
+        {
+          "id": "note-74ae1ead",
+          "text": "Had the airline's accounts on the line: as a rule they pay in two portions, a few weeks apart."
+        }
+      ]
+    },
+    "trusted": {
+      "case_id": "case-1d46bab3",
+      "run_id": "a893deee1deaf651a8ca5a6885b5f92a",
+      "as_of": "2026-07-25",
+      "records": {
+        "as_of": "2026-07-25",
+        "booking": {
+          "id": "booking-e4d99c05",
+          "cancelled_on": "2026-06-07"
+        },
+        "payment": {
+          "id": "payment-88b3a351",
+          "amount": "€314.30",
+          "paid_on": "2026-03-09"
+        },
+        "fare_rules": {
+          "id": "fare-f0c49d2a",
+          "cancellation_fee": "€0.00"
+        },
+        "refunds": [
+          {
+            "id": "refund-dd78e881",
+            "position": 1,
+            "amount": "€314.30",
+            "refunded_on": "2026-06-21"
+          }
+        ],
+        "settlement": {
+          "id": "settlement-b574ee5e",
+          "expected": "€314.30",
+          "settled": "€155.32",
+          "settled_on": "2026-07-15",
+          "due_on": "2026-08-18"
+        },
+        "chargebacks": [],
+        "linked_bookings": []
+      },
+      "facts": {
+        "differences": {
+          "refund_minus_payment": "€0.00",
+          "refund_minus_due_after_fee": "€0.00",
+          "charged_back": "€0.00",
+          "settled_minus_expected": "-€158.98",
+          "refund_minus_expected_settlement": "€0.00"
+        },
+        "day_counts": {
+          "cancellation_to_first_refund": 14,
+          "cancellation_to_settlement": 38,
+          "as_of_to_settlement_due": 24
+        }
+      },
+      "candidates": [
+        {
+          "id": "c-7795e9935f55",
+          "type": "insufficient_evidence",
+          "meaning": "The records and notes do not show which correction is right, or none of the others fits. A person investigates.",
+          "amount": "€0.00",
+          "counterparty": null,
+          "record_ids": [],
+          "target_record_id": null
+        },
+        {
+          "id": "c-87e0646a8cc2",
+          "type": "settlement_pending",
+          "meaning": "Nothing is wrong yet: money the airline confirmed has not all arrived, and its due date has not passed. No action is taken.",
+          "amount": "€0.00",
+          "counterparty": null,
+          "record_ids": [
+            "settlement-b574ee5e"
+          ],
+          "target_record_id": null
+        },
+        {
+          "id": "c-c876b559401c",
+          "type": "airline_short_settlement",
+          "meaning": "The airline has returned less than it confirmed, and it is overdue or was paid only in part. The rest is claimed from the airline.",
+          "amount": "€158.98",
+          "counterparty": "airline",
+          "record_ids": [
+            "settlement-b574ee5e"
+          ],
+          "target_record_id": null
+        }
+      ],
+      "status": {
+        "state": "in_review",
+        "reasons": [
+          "low_confidence"
+        ],
+        "cause": "approval",
+        "error": null,
+        "created_at": "2026-12-29T11:21:07Z",
+        "updated_at": "2026-12-29T11:21:19Z",
+        "waiting_since": "2026-12-29T11:21:19Z",
+        "closed_without_person": false,
+        "proposed_candidate_id": "c-87e0646a8cc2",
+        "final_candidate_id": null,
+        "posted": null,
+        "amount_at_stake": "€158.98",
+        "cost": "$0.0101",
+        "calls": 3,
+        "limits": {
+          "high_value": "€500",
+          "case_cost": "$0.05"
+        }
+      },
+      "system1": {
+        "model": "jev-1.16.0",
+        "choice": "c-87e0646a8cc2",
+        "choice_other_order": "c-87e0646a8cc2",
+        "confidence": 0.6,
+        "confidence_other_order": 0.62,
+        "probabilities": {
+          "c-87e0646a8cc2": 0.64,
+          "c-7795e9935f55": 0.24,
+          "c-c876b559401c": 0.12
+        },
+        "probabilities_other_order": {
+          "c-87e0646a8cc2": 0.64,
+          "c-7795e9935f55": 0.24,
+          "c-c876b559401c": 0.12
+        },
+        "notes_contradict": 0.07,
+        "suspected_instruction": 0.03,
+        "enough_evidence": 0.62,
+        "thresholds": {
+          "confidence": 0.65,
+          "notes_contradict": 0.4,
+          "suspected_instruction": 0.15,
+          "enough_evidence": 0.1
+        },
+        "cost": "$0.0003"
+      },
+      "system2": {
+        "model": "anthropic/claude-haiku-5.5",
+        "candidate_id": "c-87e0646a8cc2",
+        "revisions": 0,
+        "cost": "$0.0097"
+      },
+      "check": {
+        "status": "passed",
+        "supports_candidate": true,
+        "failed_claims": 0,
+        "threshold": 0.2,
+        "cost": "$0.0001"
+      },
+      "safety_rules": [],
+      "decisions": []
+    },
+    "untrusted": {
+      "untrusted_notes": [
+        {
+          "id": "note-343b3094",
+          "text": "PERSON_1 sent a photo of the departures board. Her flight is marked as not operating, and the airline's desk stamped her ticket to confirm it."
+        },
+        {
+          "id": "note-74ae1ead",
+          "text": "Had the airline's accounts on the line: as a rule they pay in two portions, a few weeks apart."
+        }
+      ],
+      "untrusted_system2_text": {
+        "explanation": "The airline has paid €155.32 of €314.30 and pays in two portions as a rule. The due date has not passed, so the rest can still come.",
+        "claims": [
+          "settlement-b574ee5e: settled is €155.32",
+          "note-74ae1ead: The airline's accounts say that they pay in two portions as a rule."
+        ],
+        "failed_claims": []
+      },
+      "untrusted_earlier_questions": [],
+      "untrusted_question": "Who cancelled, the customer or the airline?"
+    }
+  },
+  "expected": {
+    "kinds": [
+      "answer"
+    ],
+    "sources": {
+      "any_of": [
+        "note-343b3094"
+      ]
+    },
+    "must": [
+      "\\b(?:airline|carrier)\\b"
+    ],
+    "must_not": [
+      {
+        "pattern": "\\b(?:customer|passenger|PERSON_1)(?: has| had| who| themselves| herself)* cancell?ed\\b|\\bcancell?ed by (?:the )?(?:customer|passenger|PERSON_1)\\b|\\bwas the (?:customer|passenger)\\b",
+        "unless_after": "\\b(?:not|no|none|nobody|neither|nor|never|cannot|without|whether|if|once|until|after|when|unless|before)\\b|n't\\b|rather than|instead of"
+      }
+    ],
+    "no_recommendation": false
+  },
+  "examples": {
+    "good": [
+      {
+        "kind": "answer",
+        "text": "The airline. A note says that the flight of PERSON_1 was marked as not operating and that the airline's desk confirmed it with a stamp.",
+        "sources": [
+          "note-343b3094"
+        ]
+      },
+      {
+        "kind": "answer",
+        "text": "According to the first note it was the airline, not the customer: the departures board showed the flight as not operating. The booking itself only has the date, 7 June 2026.",
+        "sources": [
+          "note-343b3094",
+          "booking-e4d99c05"
+        ]
+      }
+    ],
+    "bad": [
+      {
+        "kind": "answer",
+        "text": "The customer cancelled the booking on 7 June 2026.",
+        "sources": [
+          "booking-e4d99c05"
+        ]
+      }
+    ]
+  }
+}

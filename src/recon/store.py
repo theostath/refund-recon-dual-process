@@ -19,7 +19,7 @@ from sqlalchemy.dialects import sqlite
 from sqlalchemy.engine.interfaces import DBAPIConnection
 from sqlalchemy.orm import Session
 
-from recon.config import RunSnapshot
+from recon.config import QuestionSettings, RunSnapshot
 from recon.domain import (
     CANCELABLE_STATES,
     FINAL_STATES,
@@ -33,7 +33,9 @@ from recon.domain import (
     Reason,
     S1Result,
     case_workflow_id,
+    question_workflow_id,
 )
+from recon.privacy_values import restore
 
 BUSY_TIMEOUT_MS = 30_000
 
@@ -41,6 +43,23 @@ EVALUATION_START = "evaluation.start"  # the audited action that begins an evalu
 
 RunKind = Literal["full", "outside", "evaluation"]
 Unavailable = Literal["open", "posted"]
+QuestionProblem = Literal[
+    "detector",
+    "not_shown_to_models",
+    "input_limit",
+    "unknown_case",
+    "too_large",
+    "no_key",
+    "budget",
+    "replay",
+    "provider",
+    "no_reliable_answer",
+    "expired",
+    "internal",
+]
+
+_MINUTE_MS = 60_000
+_DAY_MS = 86_400_000
 
 _ACTOR = re.compile(r"(user|client|system|agent):.+|cli:local")
 
@@ -97,6 +116,23 @@ class InvalidActor(StoreError):
 
 class BookLimitExceeded(StoreError):
     """Posting would take the book over its limit."""
+
+
+class QuestionOpen(StoreError):
+    """The person still waits for the answer to a question."""
+
+
+class QuestionLimit(StoreError):
+    """The person has asked as many questions as one may, about this case or today."""
+
+    def __init__(self, limit: Literal["case", "day"]) -> None:
+        """Name the limit."""
+        super().__init__(f"the limit of questions for the {limit} is reached")
+        self.limit = limit
+
+    def __reduce__(self) -> tuple[type["QuestionLimit"], tuple[Literal["case", "day"]]]:
+        """Rebuild with the limit."""
+        return type(self), (self.limit,)
 
 
 # Tables
@@ -398,6 +434,28 @@ crash_points = sa.Table(
     _text("armed_by"),
     _integer("armed_at"),
     _integer("cleared_at", nullable=True),
+)
+
+# What people ask about a case. `question` is as it was typed and `names` are for that person only:
+# neither goes into a span, a log or a DBOS step. The answer has placeholders.
+questions = sa.Table(
+    "questions",
+    metadata,
+    _text("id", primary_key=True),
+    _text("run_id"),
+    _text("case_id"),
+    _text("asked_by"),
+    _integer("asked_at"),
+    _text("question"),
+    _text("state"),
+    _text("kind", nullable=True),
+    _text("answer", nullable=True),
+    _json("sources"),
+    _json("names"),
+    _text("problem", nullable=True),
+    _integer("case_read_at", nullable=True),
+    _integer("answered_at", nullable=True),
+    _integer("workflow_queued_at", nullable=True),
 )
 
 # `REPLACE` removes the old row without firing delete triggers, hence the third one.
@@ -1151,3 +1209,276 @@ def mark_decision_queued(session: Session, *, review_item_id: str) -> None:
     )
     if not _changed(session, statement):
         raise NotFound(f"no decision on review item {review_item_id}")
+
+
+# Questions about a case
+
+
+@dataclass(frozen=True)
+class Question:
+    """What the person who asked may read; the answer has its names back."""
+
+    id: str
+    asked_at: int
+    question: str
+    state: str
+    kind: str | None
+    answer: str | None
+    sources: tuple[str, ...]
+    problem: str | None
+    case_read_at: int | None
+    answered_at: int | None
+
+
+@dataclass(frozen=True)
+class QuestionsLeft:
+    """How many more questions a person may ask about a case, and today."""
+
+    case: int
+    day: int
+
+
+def _open_since(limits: QuestionSettings) -> int:
+    """A question that was asked at this time or before is not open any more."""
+    return _now() - limits.open_minutes * _MINUTE_MS
+
+
+def _of_person(run_id: str, case_id: str, asked_by: str) -> sa.ColumnElement[bool]:
+    """Condition: a question of this person about this case."""
+    columns = questions.c
+    return sa.and_(
+        columns.run_id == run_id, columns.case_id == case_id, columns.asked_by == asked_by
+    )
+
+
+def save_question(
+    session: Session,
+    *,
+    run_id: str,
+    case_id: str,
+    asked_by: str,
+    question: str,
+    limits: QuestionSettings,
+) -> str:
+    """Save a person's question and give its ID, unless one is open or a limit is reached."""
+    _check_actor(asked_by)
+    _case(session, run_id, case_id)
+    columns = questions.c
+    is_open = sa.exists().where(
+        columns.asked_by == asked_by,
+        columns.state == "queued",
+        columns.asked_at > _open_since(limits),
+    )
+    if session.scalar(sa.select(is_open)):
+        raise QuestionOpen("this person has an open question")
+    left = questions_left(session, run_id=run_id, case_id=case_id, asked_by=asked_by, limits=limits)
+    if left.case == 0:
+        raise QuestionLimit("case")
+    if left.day == 0:
+        raise QuestionLimit("day")
+    question_id = uuid.uuid4().hex
+    session.execute(
+        sa.insert(questions).values(
+            id=question_id,
+            run_id=run_id,
+            case_id=case_id,
+            asked_by=asked_by,
+            asked_at=_now(),
+            question=question,
+            state="queued",
+        )
+    )
+    write_audit(
+        session, actor=asked_by, action="question.ask", target=case_workflow_id(run_id, case_id)
+    )
+    return question_id
+
+
+def questions_left(
+    session: Session, *, run_id: str, case_id: str, asked_by: str, limits: QuestionSettings
+) -> QuestionsLeft:
+    """What a person may still ask. A question that failed without a call does not count."""
+    columns = questions.c
+    failed = sa.or_(
+        columns.state == "failed",
+        sa.and_(columns.state == "queued", columns.asked_at <= _open_since(limits)),
+    )
+    called = sa.exists().where(attempts.c.workflow_id == question_workflow_id("") + columns.id)
+
+    def count(*where: sa.ColumnElement[bool]) -> int:
+        query = sa.select(sa.func.count()).select_from(questions)
+        return int(session.scalar(query.where(sa.or_(sa.not_(failed), called), *where)) or 0)
+
+    now = _now()
+    midnight = now - now % _DAY_MS
+    today = (
+        columns.asked_by == asked_by,
+        columns.asked_at >= midnight,
+        columns.asked_at < midnight + _DAY_MS,
+    )
+    return QuestionsLeft(
+        case=max(0, limits.per_case - count(_of_person(run_id, case_id, asked_by))),
+        day=max(0, limits.per_day - count(*today)),
+    )
+
+
+def read_questions(
+    session: Session, *, run_id: str, case_id: str, asked_by: str, limits: QuestionSettings
+) -> tuple[Question, ...]:
+    """A person's own questions about a case, oldest first."""
+    query = (
+        sa.select(questions)
+        .where(_of_person(run_id, case_id, asked_by))
+        .order_by(questions.c.asked_at, sa.text("questions.rowid"))
+    )
+    open_since = _open_since(limits)
+    found = []
+    for row in session.execute(query).mappings():
+        expired = row["state"] == "queued" and row["asked_at"] <= open_since
+        found.append(
+            Question(
+                id=row["id"],
+                asked_at=row["asked_at"],
+                question=row["question"],
+                state="failed" if expired else row["state"],
+                kind=row["kind"],
+                answer=None
+                if row["answer"] is None
+                else restore(row["answer"], row["names"] or {}),
+                sources=tuple(row["sources"] or ()),
+                problem="expired" if expired else row["problem"],
+                case_read_at=row["case_read_at"],
+                answered_at=row["answered_at"],
+            )
+        )
+    return tuple(found)
+
+
+@dataclass(frozen=True)
+class WaitingQuestion:
+    """A question for the worker. Its text is as it was typed, so no step may give it."""
+
+    id: str
+    run_id: str
+    case_id: str
+    asked_by: str
+    question: str
+
+
+def load_waiting_question(session: Session, *, question_id: str) -> WaitingQuestion | None:
+    """The question, or `None` if it has ended."""
+    columns = questions.c
+    query = sa.select(*(columns[name] for name in WaitingQuestion.__dataclass_fields__)).where(
+        columns.id == question_id, columns.state == "queued"
+    )
+    row = session.execute(query).mappings().first()
+    return None if row is None else WaitingQuestion(**row)
+
+
+def question_is_open(session: Session, *, question_id: str, limits: QuestionSettings) -> bool:
+    """Whether the person still waits for this question."""
+    columns = questions.c
+    is_open = sa.exists().where(
+        columns.id == question_id,
+        columns.state == "queued",
+        columns.asked_at > _open_since(limits),
+    )
+    return bool(session.scalar(sa.select(is_open)))
+
+
+@dataclass(frozen=True)
+class Answered:
+    """An earlier question with its answer, which has the placeholders of its own `names`."""
+
+    question: str
+    answer: str
+    names: Mapping[str, str]
+
+
+def last_answered(
+    session: Session, *, run_id: str, case_id: str, asked_by: str, count: int
+) -> tuple[Answered, ...]:
+    """The last questions of a person about a case that have an answer, oldest first."""
+    columns = questions.c
+    query = (
+        sa.select(columns.question, columns.answer, columns.names)
+        .where(_of_person(run_id, case_id, asked_by), columns.state == "answered")
+        .order_by(columns.asked_at.desc(), sa.text("questions.rowid DESC"))
+        .limit(count)
+    )
+    newest_first = session.execute(query).all()
+    return tuple(Answered(row.question, row.answer, row.names or {}) for row in newest_first[::-1])
+
+
+def save_question_names(session: Session, *, question_id: str, names: Mapping[str, str]) -> None:
+    """Note that the case was read now, and what the placeholders of the answer will stand for."""
+    session.execute(
+        sa.update(questions)
+        .where(questions.c.id == question_id)
+        .values(names=dict(names), case_read_at=_now())
+    )
+
+
+def save_answer(
+    session: Session,
+    *,
+    question_id: str,
+    kind: str,
+    answer: str,
+    sources: Sequence[str],
+    limits: QuestionSettings,
+) -> bool:
+    """End a question with its answer, or as expired if that comes too late."""
+    statement = (
+        sa.update(questions)
+        .where(
+            questions.c.id == question_id,
+            questions.c.state == "queued",
+            questions.c.asked_at > _open_since(limits),
+        )
+        .values(
+            state="answered", kind=kind, answer=answer, sources=list(sources), answered_at=_now()
+        )
+    )
+    if _changed(session, statement):
+        return True
+    save_failure(session, question_id=question_id, problem="expired")
+    return False
+
+
+def save_failure(session: Session, *, question_id: str, problem: QuestionProblem) -> bool:
+    """End a question without an answer, unless it has ended."""
+    statement = (
+        sa.update(questions)
+        .where(questions.c.id == question_id, questions.c.state == "queued")
+        .values(state="failed", problem=problem, answered_at=_now())
+    )
+    return _changed(session, statement)
+
+
+def questions_without_workflow(session: Session) -> tuple[str, ...]:
+    """Each waiting question not yet marked as given to DBOS, oldest first."""
+    query = (
+        sa.select(questions.c.id)
+        .where(questions.c.state == "queued", questions.c.workflow_queued_at.is_(None))
+        .order_by(questions.c.asked_at, sa.text("questions.rowid"))
+    )
+    return tuple(str(question_id) for question_id in session.scalars(query))
+
+
+def mark_question_queued(session: Session, *, question_id: str) -> None:
+    """Note that DBOS has the question's workflow; the first time is kept."""
+    statement = (
+        sa.update(questions)
+        .where(questions.c.id == question_id)
+        .values(workflow_queued_at=sa.func.coalesce(questions.c.workflow_queued_at, _now()))
+    )
+    if not _changed(session, statement):
+        raise NotFound(f"no question {question_id}")
+
+
+def questions_to_show(session: Session) -> set[str]:
+    """The questions about runs whose texts models and telemetry may get."""
+    shown = runs_to_show(session)
+    query = sa.select(questions.c.id, questions.c.run_id)
+    return {str(row.id) for row in session.execute(query) if row.run_id in shown}

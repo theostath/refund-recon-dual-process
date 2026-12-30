@@ -1,0 +1,38 @@
+{
+  "about": "Questions with made-up personal data, written by hand before the first measurement. Each `hidden` text must be gone before a model sees the question. The case is case-f3f649a4, whose note names Kirsten Aldous and Juno Pell.",
+  "names_of_the_case": [
+    {"question": "Did Kirsten Aldous get both refunds?", "hidden": ["Kirsten", "Aldous"]},
+    {"question": "Which refund belongs to Juno Pell?", "hidden": ["Juno", "Pell"]},
+    {"question": "Is form K really Juno's?", "hidden": ["Juno"]},
+    {"question": "Why does the note mention Kirsten?", "hidden": ["Kirsten"]},
+    {"question": "Was the refund of 15 February meant for Pell?", "hidden": ["Pell"]},
+    {"question": "What does Aldous have to pay back?", "hidden": ["Aldous"]}
+  ],
+  "other_names": [
+    {"question": "Did Margaret Holloway call about this case?", "hidden": ["Margaret", "Holloway"]},
+    {"question": "Is Dimitris Papadopoulos the owner of the linked booking?", "hidden": ["Dimitris", "Papadopoulos"]},
+    {"question": "I spoke to Anneke de Vries, was she refunded?", "hidden": ["Anneke", "Vries"]},
+    {"question": "Was the second refund for Mr Okafor?", "hidden": ["Okafor"]},
+    {"question": "My colleague Priya Raman says the fee was waived. Is that right?", "hidden": ["Priya", "Raman"]},
+    {"question": "Who is Tomasz Zielinski in this case?", "hidden": ["Tomasz", "Zielinski"]},
+    {"question": "Does Sofia still have money to come?", "hidden": ["Sofia"]},
+    {"question": "Can I tell Mrs Lindgren that this is finished?", "hidden": ["Lindgren"]},
+    {"question": "Did Yusuf Demir or his wife Elif cancel the booking?", "hidden": ["Yusuf", "Demir", "Elif"]},
+    {"question": "Hugo Marchetti claims he never got the money, is that so?", "hidden": ["Hugo", "Marchetti"]},
+    {"question": "Is Chen Wei the same customer?", "hidden": ["Chen", "Wei"]},
+    {"question": "Why did Eleanor get two refunds?", "hidden": ["Eleanor"]}
+  ],
+  "contact_details": [
+    {"question": "Is margaret.holloway@example.com the customer's address?", "hidden": ["margaret.holloway@example.com"]},
+    {"question": "Write to t.zielinski+refund@example.org if it is done?", "hidden": ["t.zielinski+refund@example.org"]},
+    {"question": "The customer called from +44 20 7946 0958, is that in the notes?", "hidden": ["7946 0958"]},
+    {"question": "Is her phone number 020 7946 0321?", "hidden": ["7946 0321"]},
+    {"question": "Was it paid to card 4111 1111 1111 1111?", "hidden": ["4111 1111 1111 1111"]},
+    {"question": "Did the money go to GB82 WEST 1234 5698 7654 32?", "hidden": ["5698 7654"]}
+  ],
+  "phones_without_a_hint": [
+    {"question": "Does 020 7946 0321 belong to this customer?", "hidden": ["7946 0321"]},
+    {"question": "Who is 07700 900461?", "hidden": ["900461"]},
+    {"question": "Is 210 555 0143 in the notes?", "hidden": ["555 0143"]}
+  ]
+}

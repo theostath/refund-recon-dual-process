@@ -462,7 +462,7 @@ def test_looking_at_finished_results_starts_nothing(
     before.reopen()
     try:
         looker = before.sign_in("looker", password)
-        assert looker.read("/api/me")["can"] == ["view"]
+        assert looker.read("/api/me")["can"] == ["ask", "view"]
         found = looker.read("/api/cases")
         assert [row["mode"] for row in found["cases"]] == ["replay"]
         assert found["run"]["mode"] == "replay"

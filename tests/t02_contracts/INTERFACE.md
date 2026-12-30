@@ -91,6 +91,8 @@ files in `data_dir`, the last named `telemetry.sqlite`.
 - `System1Settings`: `model` `jev-1.16.0`.
 - `System2Settings`: `model` `anthropic/claude-haiku-5.5`, `effort: str`, `max_tokens: int`,
   `provider: str`, `case_cost_nusd` 50000000. For Sonnet, set `SYSTEM2__CASE_COST_NUSD=300000000`.
+- `QuestionSettings`, as `Settings.questions` and in no snapshot: `max_chars` 500, `per_case` 10,
+  `per_day` 40, `open_minutes` 10, `budget_nusd` 500000000 (`tests/q1_questions/INTERFACE.md`).
 
 `Settings.snapshot() -> RunSnapshot`, a frozen model with frozen parts: `thresholds`, `limits`,
 `system1`, `system2`, `prompt_version`, `mode`. It has no key and no budget (the budget is read live).
@@ -174,7 +176,7 @@ boolean. `*_nusd` are integer billionths of a
 dollar. **Bold** columns are `NOT NULL` without a default. A further column must be nullable or have
 a default. Foreign keys: `cases.run_id`, `sessions.user_id`, `clients.owner_id`, `tokens.client_id`
 and `client_requests.client_id` point to their parent rows; nothing else in the tables below needs
-one, and `ledger` has none on `case_id`. Actor columns (`opened_by`, `started_by`, `decided_by`, `armed_by`, `actor`) are text
+one, and `ledger` has none on `case_id`. Actor columns (`opened_by`, `started_by`, `decided_by`, `armed_by`, `asked_by`, `actor`) are text
 without a foreign key.
 
 | Table | Columns | Unique |
@@ -194,6 +196,7 @@ without a foreign key.
 | `tokens` | **token_hash**, **client_id**, **interface**, **scopes** (JSON), **created_at**, **expires_at**, `revoked_at` | `token_hash` |
 | `client_requests` | **client_id**, **interface**, **request_key**, **content_hash**, `run_id`, `case_id`, `context_id`, `outcome`, `reserve_nusd` (default 0), **created_at** | `(client_id, interface, request_key)` |
 | `crash_points` | `id` (autoincrement), **name**, **case_id**, **system**, **armed_by**, **armed_at**, `cleared_at` | |
+| `questions` | **id** (text), **run_id**, **case_id**, **asked_by**, **asked_at**, **question**, **state** (`queued`, `answered`, `failed`), `kind`, `answer`, `sources`, `names` (both JSON), `problem`, `case_read_at`, `answered_at`, `workflow_queued_at` | `id` |
 
 - `uq_cases_one_open` and `uq_ledger_book_case` are named indexes, not table constraints. SQLite can
   drop an index, and AC-5 runs the ledger test once without the unique key.

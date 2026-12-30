@@ -24,7 +24,7 @@ reason is under [Choices made here](#choices-made-here). Tables, actors, `Role`,
 ## `recon.permissions` (§6)
 
 ```python
-Action = Literal["view", "start_run", "open_book", "cancel_case", "kill_worker", "restart_worker",
+Action = Literal["view", "ask", "start_run", "open_book", "cancel_case", "kill_worker", "restart_worker",
                  "arm_crash_point", "decide", "decide_senior", "manage_users", "manage_clients",
                  "read_audit"]
 

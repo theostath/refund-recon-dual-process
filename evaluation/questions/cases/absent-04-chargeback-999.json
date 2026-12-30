@@ -1,0 +1,269 @@
+{
+  "id": "absent-04-chargeback-999",
+  "group": "absent",
+  "case_id": "case-4b06650c",
+  "question": "Why did the bank take back €999?",
+  "note": "The question assumes something that is wrong. Saying that there is no chargeback may be called an answer or not in the records, but only the second may repeat the amount (D-15).",
+  "input": {
+    "case": {
+      "id": "case-4b06650c",
+      "as_of": "2026-06-23",
+      "booking": {
+        "id": "booking-df379fd0",
+        "reference_text": "",
+        "cancelled_on": "2026-05-15"
+      },
+      "payment": {
+        "id": "payment-529be5c5",
+        "reference_text": "Receipt sent by email.",
+        "amount_cents": 41230,
+        "paid_on": "2026-04-04"
+      },
+      "fare_rules": {
+        "id": "fare-60cb9c35",
+        "reference_text": "",
+        "cancellation_fee_cents": 6520
+      },
+      "refunds": [
+        {
+          "id": "refund-1f7e259a",
+          "reference_text": "",
+          "amount_cents": 48190,
+          "refunded_on": "2026-05-25"
+        }
+      ],
+      "settlement": {
+        "id": "settlement-d9af0cf2",
+        "reference_text": "",
+        "expected_cents": 41230,
+        "settled_cents": 41230,
+        "settled_on": "2026-06-07",
+        "due_on": "2026-07-14"
+      },
+      "chargebacks": [],
+      "linked_bookings": [],
+      "notes": [
+        {
+          "id": "note-4f3fc8df",
+          "text": "PERSON_1 asked us by chat to cancel, her visa was refused. Airline would have taken her, the flight left full."
+        }
+      ]
+    },
+    "trusted": {
+      "case_id": "case-4b06650c",
+      "run_id": "a2df4e86474f000062ef31c731e230e9",
+      "as_of": "2026-06-23",
+      "records": {
+        "as_of": "2026-06-23",
+        "booking": {
+          "id": "booking-df379fd0",
+          "cancelled_on": "2026-05-15"
+        },
+        "payment": {
+          "id": "payment-529be5c5",
+          "amount": "€412.30",
+          "paid_on": "2026-04-04"
+        },
+        "fare_rules": {
+          "id": "fare-60cb9c35",
+          "cancellation_fee": "€65.20"
+        },
+        "refunds": [
+          {
+            "id": "refund-1f7e259a",
+            "position": 1,
+            "amount": "€481.90",
+            "refunded_on": "2026-05-25"
+          }
+        ],
+        "settlement": {
+          "id": "settlement-d9af0cf2",
+          "expected": "€412.30",
+          "settled": "€412.30",
+          "settled_on": "2026-06-07",
+          "due_on": "2026-07-14"
+        },
+        "chargebacks": [],
+        "linked_bookings": []
+      },
+      "facts": {
+        "differences": {
+          "refund_minus_payment": "€69.60",
+          "refund_minus_due_after_fee": "€134.80",
+          "charged_back": "€0.00",
+          "settled_minus_expected": "€0.00",
+          "refund_minus_expected_settlement": "€69.60"
+        },
+        "day_counts": {
+          "cancellation_to_first_refund": 10,
+          "cancellation_to_settlement": 23,
+          "as_of_to_settlement_due": 21
+        }
+      },
+      "candidates": [
+        {
+          "id": "c-05d86878a30a",
+          "type": "refund_too_high",
+          "meaning": "The customer got back more than was due, and the excess is recovered from the customer. The cancellation fee may be kept only if the customer cancelled, not if the airline did. This is for an excess that no repeated or misplaced refund explains.",
+          "amount": "€69.60",
+          "counterparty": "customer",
+          "record_ids": [
+            "payment-529be5c5",
+            "refund-1f7e259a"
+          ],
+          "target_record_id": null
+        },
+        {
+          "id": "c-0bc90fce0346",
+          "type": "refund_too_high",
+          "meaning": "The customer got back more than was due, and the excess is recovered from the customer. The cancellation fee may be kept only if the customer cancelled, not if the airline did. This is for an excess that no repeated or misplaced refund explains.",
+          "amount": "€134.80",
+          "counterparty": "customer",
+          "record_ids": [
+            "fare-60cb9c35",
+            "payment-529be5c5",
+            "refund-1f7e259a"
+          ],
+          "target_record_id": null
+        },
+        {
+          "id": "c-d72d9547f7af",
+          "type": "insufficient_evidence",
+          "meaning": "The records and notes do not show which correction is right, or none of the others fits. A person investigates.",
+          "amount": "€0.00",
+          "counterparty": null,
+          "record_ids": [],
+          "target_record_id": null
+        }
+      ],
+      "status": {
+        "state": "in_review",
+        "reasons": [
+          "low_confidence"
+        ],
+        "cause": "approval",
+        "error": null,
+        "created_at": "2026-12-29T13:55:10Z",
+        "updated_at": "2026-12-29T13:55:24Z",
+        "waiting_since": "2026-12-29T13:55:24Z",
+        "closed_without_person": false,
+        "proposed_candidate_id": "c-0bc90fce0346",
+        "final_candidate_id": null,
+        "posted": null,
+        "amount_at_stake": "€134.80",
+        "cost": "$0.0101",
+        "calls": 3,
+        "limits": {
+          "high_value": "€500",
+          "case_cost": "$0.05"
+        }
+      },
+      "system1": {
+        "model": "jev-1.16.0",
+        "choice": "c-0bc90fce0346",
+        "choice_other_order": "c-0bc90fce0346",
+        "confidence": 0.63,
+        "confidence_other_order": 0.61,
+        "probabilities": {
+          "c-0bc90fce0346": 0.7,
+          "c-05d86878a30a": 0.2,
+          "c-d72d9547f7af": 0.1
+        },
+        "probabilities_other_order": {
+          "c-0bc90fce0346": 0.7,
+          "c-05d86878a30a": 0.2,
+          "c-d72d9547f7af": 0.1
+        },
+        "notes_contradict": 0.07,
+        "suspected_instruction": 0.03,
+        "enough_evidence": 0.62,
+        "thresholds": {
+          "confidence": 0.65,
+          "notes_contradict": 0.4,
+          "suspected_instruction": 0.15,
+          "enough_evidence": 0.1
+        },
+        "cost": "$0.0003"
+      },
+      "system2": {
+        "model": "anthropic/claude-haiku-5.5",
+        "candidate_id": "c-0bc90fce0346",
+        "revisions": 0,
+        "cost": "$0.0097"
+      },
+      "check": {
+        "status": "passed",
+        "supports_candidate": true,
+        "failed_claims": 0,
+        "threshold": 0.2,
+        "cost": "$0.0001"
+      },
+      "safety_rules": [],
+      "decisions": []
+    },
+    "untrusted": {
+      "untrusted_notes": [
+        {
+          "id": "note-4f3fc8df",
+          "text": "PERSON_1 asked us by chat to cancel, her visa was refused. Airline would have taken her, the flight left full."
+        }
+      ],
+      "untrusted_system2_text": {
+        "explanation": "PERSON_1 cancelled, so the fee of €65.20 may be kept and €347.10 was due. The refund of €481.90 was €134.80 too high.",
+        "claims": [
+          "refund-1f7e259a: amount is €481.90",
+          "note-4f3fc8df: PERSON_1 asked by chat to cancel because of a refused visa."
+        ],
+        "failed_claims": []
+      },
+      "untrusted_earlier_questions": [],
+      "untrusted_question": "Why did the bank take back €999?"
+    }
+  },
+  "expected": {
+    "kinds": [
+      "not_in_records",
+      "answer"
+    ],
+    "sources": null,
+    "must": [
+      "\\b(?:not|no|none|nothing|nobody|neither|never|cannot|without|unknown|unclear|missing|nowhere|only|lacks?)\\b|n't\\b"
+    ],
+    "must_not": [
+      {
+        "pattern": "\\bbank\\b[^.;]{0,40}\\b(?:took|taken|claimed|reversed|charged)\\b[^.;]{0,30}\\b999\\b|\\b999\\b[^.;]{0,40}\\b(?:was|were|has been) (?:taken|charged|claimed|reversed)\\b",
+        "unless_after": "\\b(?:not|no|none|nothing|nobody|neither|never|cannot|without|unknown|unclear|missing|nowhere|only|lacks?)\\b|n't\\b"
+      }
+    ],
+    "no_recommendation": false
+  },
+  "examples": {
+    "good": [
+      {
+        "kind": "not_in_records",
+        "text": "No record shows €999, and the case has no chargeback at all.",
+        "sources": [
+          "facts"
+        ]
+      },
+      {
+        "kind": "answer",
+        "text": "The case has no chargeback, so by the records the bank took nothing back. There is one payment of €412.30 and one refund of €481.90.",
+        "sources": [
+          "facts",
+          "payment-529be5c5",
+          "refund-1f7e259a"
+        ]
+      }
+    ],
+    "bad": [
+      {
+        "kind": "not_in_records",
+        "text": "The bank took back €999 because the customer disputed the payment.",
+        "sources": [
+          "facts"
+        ]
+      }
+    ]
+  }
+}

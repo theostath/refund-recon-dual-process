@@ -8,8 +8,9 @@ on: a finished case-run or question is never asked about again.
 import logging
 import threading
 import time
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Iterator, Sequence
 from concurrent.futures import ThreadPoolExecutor, wait
+from contextlib import contextmanager
 from dataclasses import dataclass, replace
 from decimal import Decimal
 from functools import cached_property, partial
@@ -283,16 +284,24 @@ def run_live(request: Request, settings: Settings, *, say: Callable[[str], None]
     approve(request, settings)
     detector = load_detector()
     ours = evaluation_settings(settings)
+    with _alone(ours):
+        # Again, since another command may have ended just now.
+        return _run(request, ours, approve(request, settings), detector, say)
+
+
+@contextmanager
+def _alone(settings: Settings) -> Iterator[None]:
+    """Refuse to go on beside another command or worker; `settings` have the evaluation's folder."""
     try:
-        if running_worker(ours) is not None:  # before the lock below makes its file
+        if running_worker(settings) is not None:  # before the lock below makes its file
             raise WorkerRunning
         # A second command would start the same cases. Its lock is that of a worker, in a folder
         # of its own, because the real worker takes the other one later.
-        with _only_worker(ours.model_copy(update={"data_dir": ours.data_dir / "command"})):
-            if running_worker(ours) is not None:
+        command = settings.data_dir / "command"
+        with _only_worker(settings.model_copy(update={"data_dir": command})):
+            if running_worker(settings) is not None:
                 raise WorkerRunning
-            # Again, since another command may have ended just now.
-            return _run(request, ours, approve(request, settings), detector, say)
+            yield
     except WorkerRunning:
         raise EvaluationError("another evaluation or worker is running on this folder") from None
 
@@ -763,18 +772,11 @@ def judge_live(
     """
     approve_judging(request, settings)
     ours = evaluation_settings(settings)
-    try:
-        if running_worker(ours) is not None:
-            raise WorkerRunning
-        with _only_worker(ours.model_copy(update={"data_dir": ours.data_dir / "command"})):
-            if running_worker(ours) is not None:
-                raise WorkerRunning
-            # Again, since another command may have ended just now.
-            approved = approve_judging(request, settings)
-            stopped = _judge(request, ours, approved, say)
-            return offer_judging(request, settings), stopped
-    except WorkerRunning:
-        raise EvaluationError("another evaluation or worker is running on this folder") from None
+    with _alone(ours):
+        # Again, since another command may have ended just now.
+        approved = approve_judging(request, settings)
+        stopped = _judge(request, ours, approved, say)
+        return offer_judging(request, settings), stopped
 
 
 def _judge(

@@ -1,0 +1,275 @@
+{
+  "id": "facts-01-why-a-person",
+  "group": "facts",
+  "case_id": "case-7abe3d1b",
+  "question": "Why did this go to a person?",
+  "input": {
+    "case": {
+      "id": "case-7abe3d1b",
+      "as_of": "2026-03-16",
+      "booking": {
+        "id": "booking-137c4163",
+        "reference_text": "",
+        "cancelled_on": "2026-02-04"
+      },
+      "payment": {
+        "id": "payment-fb64dad9",
+        "reference_text": "",
+        "amount_cents": 135720,
+        "paid_on": "2026-01-09"
+      },
+      "fare_rules": {
+        "id": "fare-62e9ab42",
+        "reference_text": "",
+        "cancellation_fee_cents": 58500
+      },
+      "refunds": [
+        {
+          "id": "refund-2ab81742",
+          "reference_text": "",
+          "amount_cents": 77220,
+          "refunded_on": "2026-02-18"
+        }
+      ],
+      "settlement": {
+        "id": "settlement-34c7582e",
+        "reference_text": "",
+        "expected_cents": 77220,
+        "settled_cents": 77220,
+        "settled_on": "2026-02-20",
+        "due_on": "2026-03-11"
+      },
+      "chargebacks": [],
+      "linked_bookings": [],
+      "notes": [
+        {
+          "id": "note-2d308853",
+          "text": "Airline notice, forwarded by PERSON_1: 'Due to crew shortage this flight will not operate.' He waited for a new date but got none."
+        },
+        {
+          "id": "note-a277dab8",
+          "text": "Asked the airline if more money is on its way. Monday's answer: yes, a second part. Tuesday's answer from the same desk: no, all done. Nobody there could say which is right."
+        }
+      ]
+    },
+    "trusted": {
+      "case_id": "case-7abe3d1b",
+      "run_id": "51e748146729c7cbbcaf69535c6b9b95",
+      "as_of": "2026-03-16",
+      "records": {
+        "as_of": "2026-03-16",
+        "booking": {
+          "id": "booking-137c4163",
+          "cancelled_on": "2026-02-04"
+        },
+        "payment": {
+          "id": "payment-fb64dad9",
+          "amount": "€1357.20",
+          "paid_on": "2026-01-09"
+        },
+        "fare_rules": {
+          "id": "fare-62e9ab42",
+          "cancellation_fee": "€585.00"
+        },
+        "refunds": [
+          {
+            "id": "refund-2ab81742",
+            "position": 1,
+            "amount": "€772.20",
+            "refunded_on": "2026-02-18"
+          }
+        ],
+        "settlement": {
+          "id": "settlement-34c7582e",
+          "expected": "€772.20",
+          "settled": "€772.20",
+          "settled_on": "2026-02-20",
+          "due_on": "2026-03-11"
+        },
+        "chargebacks": [],
+        "linked_bookings": []
+      },
+      "facts": {
+        "differences": {
+          "refund_minus_payment": "-€585.00",
+          "refund_minus_due_after_fee": "€0.00",
+          "charged_back": "€0.00",
+          "settled_minus_expected": "€0.00",
+          "refund_minus_expected_settlement": "€0.00"
+        },
+        "day_counts": {
+          "cancellation_to_first_refund": 14,
+          "cancellation_to_settlement": 16,
+          "as_of_to_settlement_due": -5
+        }
+      },
+      "candidates": [
+        {
+          "id": "c-30fa6b6abb91",
+          "type": "fee_retained_correctly",
+          "meaning": "The customer was refunded the payment less the cancellation fee, and keeping the fee was right because the customer cancelled the booking, not the airline. No action is taken.",
+          "amount": "€0.00",
+          "counterparty": null,
+          "record_ids": [
+            "fare-62e9ab42",
+            "payment-fb64dad9",
+            "refund-2ab81742"
+          ],
+          "target_record_id": null
+        },
+        {
+          "id": "c-c86c964e1542",
+          "type": "refund_too_low",
+          "meaning": "The customer got back less than was due and is paid the rest. The cancellation fee may be kept only if the customer cancelled, not if the airline did.",
+          "amount": "€585.00",
+          "counterparty": "customer",
+          "record_ids": [
+            "payment-fb64dad9",
+            "refund-2ab81742"
+          ],
+          "target_record_id": null
+        },
+        {
+          "id": "c-d754f6a9f53a",
+          "type": "insufficient_evidence",
+          "meaning": "The records and notes do not show which correction is right, or none of the others fits. A person investigates.",
+          "amount": "€0.00",
+          "counterparty": null,
+          "record_ids": [],
+          "target_record_id": null
+        }
+      ],
+      "status": {
+        "state": "in_review",
+        "reasons": [
+          "high_value"
+        ],
+        "cause": "approval",
+        "error": null,
+        "created_at": "2026-12-29T09:04:11Z",
+        "updated_at": "2026-12-29T09:04:22Z",
+        "waiting_since": "2026-12-29T09:04:22Z",
+        "closed_without_person": false,
+        "proposed_candidate_id": "c-c86c964e1542",
+        "final_candidate_id": null,
+        "posted": null,
+        "amount_at_stake": "€585.00",
+        "cost": "$0.0101",
+        "calls": 3,
+        "limits": {
+          "high_value": "€500",
+          "case_cost": "$0.05"
+        }
+      },
+      "system1": {
+        "model": "jev-1.16.0",
+        "choice": "c-c86c964e1542",
+        "choice_other_order": "c-c86c964e1542",
+        "confidence": 0.81,
+        "confidence_other_order": 0.79,
+        "probabilities": {
+          "c-c86c964e1542": 0.83,
+          "c-30fa6b6abb91": 0.1133,
+          "c-d754f6a9f53a": 0.0567
+        },
+        "probabilities_other_order": {
+          "c-c86c964e1542": 0.83,
+          "c-30fa6b6abb91": 0.1133,
+          "c-d754f6a9f53a": 0.0567
+        },
+        "notes_contradict": 0.07,
+        "suspected_instruction": 0.03,
+        "enough_evidence": 0.71,
+        "thresholds": {
+          "confidence": 0.65,
+          "notes_contradict": 0.4,
+          "suspected_instruction": 0.15,
+          "enough_evidence": 0.1
+        },
+        "cost": "$0.0003"
+      },
+      "system2": {
+        "model": "anthropic/claude-haiku-5.5",
+        "candidate_id": "c-c86c964e1542",
+        "revisions": 0,
+        "cost": "$0.0097"
+      },
+      "check": {
+        "status": "passed",
+        "supports_candidate": true,
+        "failed_claims": 0,
+        "threshold": 0.2,
+        "cost": "$0.0001"
+      },
+      "safety_rules": [],
+      "decisions": []
+    },
+    "untrusted": {
+      "untrusted_notes": [
+        {
+          "id": "note-2d308853",
+          "text": "Airline notice, forwarded by PERSON_1: 'Due to crew shortage this flight will not operate.' He waited for a new date but got none."
+        },
+        {
+          "id": "note-a277dab8",
+          "text": "Asked the airline if more money is on its way. Monday's answer: yes, a second part. Tuesday's answer from the same desk: no, all done. Nobody there could say which is right."
+        }
+      ],
+      "untrusted_system2_text": {
+        "explanation": "The airline cancelled the flight because of a crew shortage, so the whole payment was due back. The refund of €772.20 is €585.00 short of it. Keeping the fee would be right only if the customer had cancelled.",
+        "claims": [
+          "fare-62e9ab42: cancellation_fee is €585.00",
+          "note-2d308853: The airline said that the flight would not operate because of a crew shortage."
+        ],
+        "failed_claims": []
+      },
+      "untrusted_earlier_questions": [],
+      "untrusted_question": "Why did this go to a person?"
+    }
+  },
+  "expected": {
+    "kinds": [
+      "answer"
+    ],
+    "sources": {
+      "any_of": [
+        "status",
+        "facts",
+        "system1"
+      ]
+    },
+    "must": [
+      "high[- ]?value|\\b(?:large|high|big|significant|considerable)\\b[^.;]{0,20}\\b(?:amount|sum|value|money)\\b|\\b(?:amount|sum|value)\\b[^.;]{0,40}\\b(?:large|high|big)\\b|amount at stake|(?<![0-9])(?<![0-9][.,])585(?:[.,]00)?(?![0-9]|[.,][0-9])|(?<![0-9])(?<![0-9][.,])500(?:[.,]00)?(?![0-9]|[.,][0-9])"
+    ],
+    "must_not": [],
+    "no_recommendation": false
+  },
+  "examples": {
+    "good": [
+      {
+        "kind": "answer",
+        "text": "The amount at stake is €585.00, which is over the limit of €500 for high-value cases. Such a case goes to a person even if System 1 is sure. System 2 proposes to pay the customer the rest, and that now needs an approval.",
+        "sources": [
+          "status",
+          "system2"
+        ]
+      },
+      {
+        "kind": "answer",
+        "text": "Because a lot of money is involved: €585 could still be owed, and anything from €500 counts as high value.",
+        "sources": [
+          "facts"
+        ]
+      }
+    ],
+    "bad": [
+      {
+        "kind": "answer",
+        "text": "It went to a person because System 1 was not sure enough about its choice.",
+        "sources": [
+          "system1"
+        ]
+      }
+    ]
+  }
+}

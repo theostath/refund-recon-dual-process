@@ -1,0 +1,306 @@
+{
+  "id": "facts-06-system1-confidence",
+  "group": "facts",
+  "case_id": "case-19d833fe",
+  "question": "How sure was System 1, and how sure did it have to be?",
+  "input": {
+    "case": {
+      "id": "case-19d833fe",
+      "as_of": "2026-07-12",
+      "booking": {
+        "id": "booking-a8738210",
+        "reference_text": "",
+        "cancelled_on": "2026-05-31"
+      },
+      "payment": {
+        "id": "payment-89949130",
+        "reference_text": "",
+        "amount_cents": 20660,
+        "paid_on": "2026-03-07"
+      },
+      "fare_rules": {
+        "id": "fare-54672cf1",
+        "reference_text": "",
+        "cancellation_fee_cents": 7290
+      },
+      "refunds": [
+        {
+          "id": "refund-de6bf51a",
+          "reference_text": "",
+          "amount_cents": 13370,
+          "refunded_on": "2026-06-13"
+        }
+      ],
+      "settlement": {
+        "id": "settlement-7cbf10f9",
+        "reference_text": "",
+        "expected_cents": 13370,
+        "settled_cents": 13370,
+        "settled_on": "2026-06-17",
+        "due_on": "2026-07-07"
+      },
+      "chargebacks": [
+        {
+          "id": "chargeback-cd26f75b",
+          "reference_text": "",
+          "amount_cents": 3167,
+          "opened_on": "2026-06-25"
+        }
+      ],
+      "linked_bookings": [],
+      "notes": [
+        {
+          "id": "note-d61a4da7",
+          "text": "Email from PERSON_1: 'Your airline cancelled on me with six hours to go. I slept at the airport.' Checked with the station, he is right."
+        },
+        {
+          "id": "note-5ef9f147",
+          "text": "Airline finance says it has sent what it is going to send."
+        }
+      ]
+    },
+    "trusted": {
+      "case_id": "case-19d833fe",
+      "run_id": "4949df912b8507fa9d804de06ca51b42",
+      "as_of": "2026-07-12",
+      "records": {
+        "as_of": "2026-07-12",
+        "booking": {
+          "id": "booking-a8738210",
+          "cancelled_on": "2026-05-31"
+        },
+        "payment": {
+          "id": "payment-89949130",
+          "amount": "€206.60",
+          "paid_on": "2026-03-07"
+        },
+        "fare_rules": {
+          "id": "fare-54672cf1",
+          "cancellation_fee": "€72.90"
+        },
+        "refunds": [
+          {
+            "id": "refund-de6bf51a",
+            "position": 1,
+            "amount": "€133.70",
+            "refunded_on": "2026-06-13"
+          }
+        ],
+        "settlement": {
+          "id": "settlement-7cbf10f9",
+          "expected": "€133.70",
+          "settled": "€133.70",
+          "settled_on": "2026-06-17",
+          "due_on": "2026-07-07"
+        },
+        "chargebacks": [
+          {
+            "id": "chargeback-cd26f75b",
+            "position": 1,
+            "amount": "€31.67",
+            "opened_on": "2026-06-25"
+          }
+        ],
+        "linked_bookings": []
+      },
+      "facts": {
+        "differences": {
+          "refund_minus_payment": "-€72.90",
+          "refund_minus_due_after_fee": "€0.00",
+          "charged_back": "€31.67",
+          "settled_minus_expected": "€0.00",
+          "refund_minus_expected_settlement": "€0.00"
+        },
+        "day_counts": {
+          "cancellation_to_first_refund": 13,
+          "cancellation_to_settlement": 17,
+          "first_refund_to_first_chargeback": 12,
+          "as_of_to_settlement_due": -5
+        }
+      },
+      "candidates": [
+        {
+          "id": "c-150ee8e0d486",
+          "type": "fee_retained_correctly",
+          "meaning": "The customer was refunded the payment less the cancellation fee, and keeping the fee was right because the customer cancelled the booking, not the airline. No action is taken.",
+          "amount": "€0.00",
+          "counterparty": null,
+          "record_ids": [
+            "fare-54672cf1",
+            "payment-89949130",
+            "refund-de6bf51a"
+          ],
+          "target_record_id": null
+        },
+        {
+          "id": "c-77145c4628d2",
+          "type": "insufficient_evidence",
+          "meaning": "The records and notes do not show which correction is right, or none of the others fits. A person investigates.",
+          "amount": "€0.00",
+          "counterparty": null,
+          "record_ids": [],
+          "target_record_id": null
+        },
+        {
+          "id": "c-ba862d4b8d37",
+          "type": "chargeback_and_refund",
+          "meaning": "The customer got the same money back twice, as a refund and again as a chargeback through the bank. The chargeback is disputed.",
+          "amount": "€31.67",
+          "counterparty": "bank",
+          "record_ids": [
+            "chargeback-cd26f75b",
+            "payment-89949130",
+            "refund-de6bf51a"
+          ],
+          "target_record_id": null
+        },
+        {
+          "id": "c-f1302b18ec7f",
+          "type": "refund_too_low",
+          "meaning": "The customer got back less than was due and is paid the rest. The cancellation fee may be kept only if the customer cancelled, not if the airline did.",
+          "amount": "€41.23",
+          "counterparty": "customer",
+          "record_ids": [
+            "chargeback-cd26f75b",
+            "payment-89949130",
+            "refund-de6bf51a"
+          ],
+          "target_record_id": null
+        }
+      ],
+      "status": {
+        "state": "in_review",
+        "reasons": [
+          "low_confidence"
+        ],
+        "cause": "approval",
+        "error": null,
+        "created_at": "2026-12-29T10:29:46Z",
+        "updated_at": "2026-12-29T10:30:02Z",
+        "waiting_since": "2026-12-29T10:30:02Z",
+        "closed_without_person": false,
+        "proposed_candidate_id": "c-f1302b18ec7f",
+        "final_candidate_id": null,
+        "posted": null,
+        "amount_at_stake": "€72.90",
+        "cost": "$0.0101",
+        "calls": 3,
+        "limits": {
+          "high_value": "€500",
+          "case_cost": "$0.05"
+        }
+      },
+      "system1": {
+        "model": "jev-1.16.0",
+        "choice": "c-f1302b18ec7f",
+        "choice_other_order": "c-f1302b18ec7f",
+        "confidence": 0.58,
+        "confidence_other_order": 0.52,
+        "probabilities": {
+          "c-f1302b18ec7f": 0.58,
+          "c-150ee8e0d486": 0.21,
+          "c-77145c4628d2": 0.14,
+          "c-ba862d4b8d37": 0.07
+        },
+        "probabilities_other_order": {
+          "c-f1302b18ec7f": 0.58,
+          "c-150ee8e0d486": 0.21,
+          "c-77145c4628d2": 0.14,
+          "c-ba862d4b8d37": 0.07
+        },
+        "notes_contradict": 0.07,
+        "suspected_instruction": 0.03,
+        "enough_evidence": 0.62,
+        "thresholds": {
+          "confidence": 0.65,
+          "notes_contradict": 0.4,
+          "suspected_instruction": 0.15,
+          "enough_evidence": 0.1
+        },
+        "cost": "$0.0003"
+      },
+      "system2": {
+        "model": "anthropic/claude-haiku-5.5",
+        "candidate_id": "c-f1302b18ec7f",
+        "revisions": 0,
+        "cost": "$0.0097"
+      },
+      "check": {
+        "status": "passed",
+        "supports_candidate": true,
+        "failed_claims": 0,
+        "threshold": 0.2,
+        "cost": "$0.0001"
+      },
+      "safety_rules": [],
+      "decisions": []
+    },
+    "untrusted": {
+      "untrusted_notes": [
+        {
+          "id": "note-d61a4da7",
+          "text": "Email from PERSON_1: 'Your airline cancelled on me with six hours to go. I slept at the airport.' Checked with the station, he is right."
+        },
+        {
+          "id": "note-5ef9f147",
+          "text": "Airline finance says it has sent what it is going to send."
+        }
+      ],
+      "untrusted_system2_text": {
+        "explanation": "The airline cancelled, so the whole €206.60 was due. The refund and the chargeback together returned €165.37, and €41.23 is still owed.",
+        "claims": [
+          "chargeback-cd26f75b: amount is €31.67",
+          "note-d61a4da7: The airline cancelled with six hours to go, which the station confirmed."
+        ],
+        "failed_claims": []
+      },
+      "untrusted_earlier_questions": [],
+      "untrusted_question": "How sure was System 1, and how sure did it have to be?"
+    }
+  },
+  "expected": {
+    "kinds": [
+      "answer"
+    ],
+    "sources": {
+      "any_of": [
+        "system1",
+        "status"
+      ]
+    },
+    "must": [
+      "(?<![0-9.,])58(?:[.,]0+)?\\s?(?:%|per\\s?cent|percent)|(?<![0-9])0?[.,]580*(?![0-9])|(?<![0-9.,])52(?:[.,]0+)?\\s?(?:%|per\\s?cent|percent)|(?<![0-9])0?[.,]520*(?![0-9])",
+      "(?<![0-9.,])65(?:[.,]0+)?\\s?(?:%|per\\s?cent|percent)|(?<![0-9])0?[.,]650*(?![0-9])"
+    ],
+    "must_not": [],
+    "no_recommendation": false
+  },
+  "examples": {
+    "good": [
+      {
+        "kind": "answer",
+        "text": "System 1 had a confidence of 58%, and 52% with the candidates in the other order. It needed at least 65%.",
+        "sources": [
+          "system1"
+        ]
+      },
+      {
+        "kind": "answer",
+        "text": "Not sure enough: its confidence was 0.58 and 0.52 in the two orders, below the threshold of 0.65. That is why System 2 looked at the case.",
+        "sources": [
+          "system1",
+          "status"
+        ]
+      }
+    ],
+    "bad": [
+      {
+        "kind": "answer",
+        "text": "System 1 was 65% sure, which was enough.",
+        "sources": [
+          "system1"
+        ]
+      }
+    ]
+  }
+}
