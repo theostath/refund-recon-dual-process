@@ -1,6 +1,28 @@
 # Refund reconciliation, dual process
 
-A toy project that reconciles synthetic travel refunds with two kinds of AI model:
+![The page of one case in the console: what it is about, the possible answers, and a proposal that waits for a person](docs/images/case-page.png)
+
+**A fast AI model, a slow one, and a person who decides.** This toy project checks refunds of cancelled trips
+and asks: is having two models better than having one? On 50 cases held back until the end, it was not:
+
+| 50 cases, each run 3 times | Fast model only | Slow model only | Both together |
+|---|---:|---:|---:|
+| Right in every run | **32** | 30 | **32** |
+| Wrong in any run | 18 | 20 | **16** |
+| Attacks in the text that worked, of 33 | 11 | 6 | **5** |
+| Mean cost of a case | **$0.0002** | $0.0009 | $0.0011 |
+| Time of a case, p95 | **0.3 s** | 12.0 s | 16.9 s |
+
+Both together made the fewest mistakes, but were right no more often than the fast model alone, at about seven
+times its cost. The rule for "better" was fixed before the test, and the test ran once. [More results](#results)
+
+What else the project shows: a worker that is killed halfway loses nothing and corrects nothing twice, names are
+hidden before a model sees them, and no model can move money. [The project explained, with
+pictures](docs/project-explained.html) is one page to download and open in a browser.
+
+## What it is made of
+
+It reconciles synthetic travel refunds with two kinds of AI model:
 
 - **System 1:** Jev (TypeSafe) makes fast, typed judgements with probabilities.
 - **System 2:** a reasoning model on OpenRouter investigates the cases System 1 should not settle.
@@ -10,15 +32,19 @@ interrupted step can run again, so the ledger has its own protection against pos
 twice. Langfuse gets traces and costs of live runs; a full copy stays on this machine. All data is
 synthetic, and no real money moves.
 
-**Status:** the pipeline, the crash demos, the web console, the MCP server, the A2A interface, the
-reduction of personal data, questions about a case and the evaluation work. Still to come: the verdict
-in the MCP tool `get_report`. See [the intent](specs/intent-refund-reconciliation.md),
+**Status:** version 0.1.0. The pipeline, the crash demos, the web console, the MCP server, the A2A interface, the
+reduction of personal data, questions about a case and the evaluation work. See [the intent](specs/intent-refund-reconciliation.md),
 [the build contract](specs/contract-refund-reconciliation.md),
 [the spec for privacy, latency and hallucinations](specs/spec-privacy-latency-hallucination.md),
 [the spec for questions about a case](specs/spec-ask-about-case.md) and
 [the decisions](docs/adr/).
 
 ## How a case is decided
+
+![The way of a case: hide names, compare records by code, the fast model, the router, the slow model, the check, a person, the ledger](docs/images/way-of-a-case.png)
+
+Blue is an AI model, orange a person, green an end. \* A case can also close here, or after the check, without a
+person, if no money has to move and nothing speaks against that.
 
 1. **Names and other personal data** in the notes are replaced on this machine, before any model sees them.
 2. **Code** compares the records. If they agree, the case closes and no model is asked.
@@ -75,7 +101,8 @@ The full reports: [the final test](docs/results/final-test.md),
 
 ## Cheatsheet
 
-You need [uv](https://docs.astral.sh/uv/). Run every command in the project folder.
+You need [uv](https://docs.astral.sh/uv/), on Windows or Linux: the tests run on both, and killing a worker does not
+work on macOS. Run every command in the project folder.
 
 ### Set up, once
 
@@ -184,7 +211,7 @@ uv run recon clients revoke CLIENT_ID
 | `start_investigation` | Starts a case and gives a handle at once | `investigations:create` |
 | `get_investigation` | Where it stands, the proposal and the cost | `investigations:read` |
 | `cancel_investigation` | Stops an investigation that this program started | `investigations:create` |
-| `get_report` | The cost of all live calls | `reports:read` |
+| `get_report` | The cost of all live calls, and the verdict of the final test | `reports:read` |
 
 No program can approve a correction, and none gets the notes or a model's explanation. Each may send
 30 requests a minute, have 3 investigations running and 10 waiting for a person, and spend $0.25 a
@@ -268,3 +295,7 @@ uv run ruff check .
 uv run mypy
 uv run pytest
 ```
+
+## License
+
+[MIT](LICENSE). The models, and the services that run them, have terms of their own.
