@@ -50,6 +50,10 @@ build-backend = "hatchling.build"
 [tool.hatch.build.targets.wheel]
 packages = ["src/recon"]
 
+# The certificates of the computer, so that uv also works behind a virus scanner or a company network.
+[tool.uv]
+system-certs = true
+
 # The language model is not on PyPI. This table, unlike a URL in `dependencies`, suits hatchling.
 [tool.uv.sources]
 en-core-web-lg = { url = "https://github.com/explosion/spacy-models/releases/download/en_core_web_lg-3.8.0/en_core_web_lg-3.8.0-py3-none-any.whl" }
