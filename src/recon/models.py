@@ -47,7 +47,7 @@ from recon._providers import (
     usable_key,
 )
 from recon._providers import ToolCall as ToolCall
-from recon.config import RunSnapshot
+from recon.config import RunSnapshot, System2Settings
 from recon.domain import QUESTION
 
 CrashPoint = Literal["mid_model_call", "after_response_before_save"]
@@ -336,6 +336,69 @@ def system1_request(
     return _Request(TYPESAFE, model, price, _within_size(content), max_tokens=0)
 
 
+def system2_request(
+    settings: System2Settings,
+    *,
+    messages: Sequence[Mapping[str, Any]],
+    output_schema: type[BaseModel],
+) -> _Request:
+    """The request that `ask_system2` sends without tools; its reserve is known before."""
+    return _system2_request(settings, _system2_body(settings, messages, output_schema))
+
+
+def _system2_body(
+    settings: System2Settings,
+    messages: Sequence[Mapping[str, Any]],
+    output_schema: type[BaseModel],
+    *,
+    tools: Sequence[Mapping[str, Any]] = (),
+    allow_tools: bool = True,
+) -> dict[str, Any]:
+    """The body of a request to a System 2 model."""
+    entry = _catalogued(settings.model)
+    if settings.provider != entry.provider:
+        raise InvalidCall(f"{settings.model} is served by {entry.provider} only")
+    _offered(entry, settings.effort)
+    sent = [dict(message) for message in messages]
+    if entry.provider == "anthropic":
+        sent = _with_cache_marker(sent)
+    body: dict[str, Any] = {
+        "model": settings.model,
+        "messages": sent,
+        "max_tokens": settings.max_tokens,
+        "reasoning": {"effort": settings.effort},
+        "provider": {
+            "order": [entry.provider],
+            "allow_fallbacks": False,
+            "require_parameters": True,
+            "max_price": {  # dollars for a million tokens
+                "prompt": entry.price.input_nusd / 1_000,
+                "completion": entry.price.output_nusd / 1_000,
+            },
+        },
+        "service_tier": "default",
+        "response_format": strict_schema(output_schema),
+    }
+    if tools:
+        body["tools"] = [dict(tool) for tool in tools]
+        if not allow_tools:
+            body["tool_choice"] = "none"
+    return body
+
+
+def _system2_request(settings: System2Settings, body: Mapping[str, Any]) -> _Request:
+    """The body as it is hashed, reserved for and sent."""
+    try:
+        # The same settings as the SDK's own encoder, so these are the bytes it sends.
+        content = json.dumps(
+            body, ensure_ascii=False, separators=(",", ":"), allow_nan=False
+        ).encode()
+    except (TypeError, ValueError):
+        raise InvalidCall("the request cannot be written as JSON") from None
+    price = _catalogued(settings.model).price
+    return _Request(OPENROUTER, settings.model, price, _within_size(content), settings.max_tokens)
+
+
 # Access
 
 
@@ -455,45 +518,10 @@ class ModelAccess:
         allow_tools: bool = True,
     ) -> System2Answer:
         """Ask the run's System 2 model for tool calls or an `output_schema`."""
-        settings = call.settings.system2
-        entry = _catalogued(settings.model)
-        if settings.provider != entry.provider:
-            raise InvalidCall(f"{settings.model} is served by {entry.provider} only")
-        _offered(entry, settings.effort)
-        sent = [dict(message) for message in messages]
-        if entry.provider == "anthropic":
-            sent = _with_cache_marker(sent)
-        body: dict[str, Any] = {
-            "model": settings.model,
-            "messages": sent,
-            "max_tokens": settings.max_tokens,
-            "reasoning": {"effort": settings.effort},
-            "provider": {
-                "order": [entry.provider],
-                "allow_fallbacks": False,
-                "require_parameters": True,
-                "max_price": {  # dollars for a million tokens
-                    "prompt": entry.price.input_nusd / 1_000,
-                    "completion": entry.price.output_nusd / 1_000,
-                },
-            },
-            "service_tier": "default",
-            "response_format": strict_schema(output_schema),
-        }
-        if tools:
-            body["tools"] = [dict(tool) for tool in tools]
-            if not allow_tools:
-                body["tool_choice"] = "none"
-        try:
-            # The same settings as the SDK's own encoder, so these are the bytes it sends.
-            content = json.dumps(
-                body, ensure_ascii=False, separators=(",", ":"), allow_nan=False
-            ).encode()
-        except (TypeError, ValueError):
-            raise InvalidCall("the request cannot be written as JSON") from None
-        request = _Request(
-            OPENROUTER, settings.model, entry.price, _within_size(content), settings.max_tokens
+        body = _system2_body(
+            call.settings.system2, messages, output_schema, tools=tools, allow_tools=allow_tools
         )
+        request = _system2_request(call.settings.system2, body)
 
         def send() -> httpx2.Response:
             assert self._openrouter is not None  # noqa: S101 - `_check_key` ran first

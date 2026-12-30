@@ -22,11 +22,12 @@ from recon.config import RunSnapshot, Settings, load_settings
 from recon.generate import DATA_DIR
 
 if TYPE_CHECKING:
+    from recon.evaluate_questions import Offer as QuestionOffer
     from recon.evaluation_judge import Audit
     from recon.evaluation_live import Ended, Judging, Offer, Request
     from recon.hallucinations import Label
 
-_ACTIONS = ("run", "estimate", "tune", "freeze", "report", "quality", "judge", "label")
+_ACTIONS = ("run", "estimate", "tune", "freeze", "report", "quality", "judge", "label", "questions")
 _ARMS = ("system1", "system2", "both", "baseline")
 _MOST_USD = 1_000_000  # anything above is a slip of the finger
 
@@ -67,7 +68,7 @@ def _check_options(parser: argparse.ArgumentParser, args: argparse.Namespace) ->
     """Exit with code 2 for options that do not go together or are not offered."""
     from recon.models import SYSTEM2_MODELS
 
-    if args.live and args.action not in ("run", "judge"):
+    if args.live and args.action not in ("run", "judge", "questions"):
         parser.error(f"--live does not go with `{args.action}`, which asks no model")
     if args.action == "label" and args.split == "test":
         parser.error("the sentences to label are from the development split only")
@@ -75,8 +76,18 @@ def _check_options(parser: argparse.ArgumentParser, args: argparse.Namespace) ->
         parser.error("--browser goes with `label` only")
     if args.live and args.max_usd is None:
         parser.error("--live needs --max-usd, the most that this command may spend")
-    if args.action not in ("report", "quality") and (args.json or args.out is not None):
-        parser.error("--json and --out go with `report` and `quality` only")
+    if args.action == "questions":
+        if args.split == "test":
+            parser.error("the questions are about cases of the development split only")
+        for name in ("cases", "model", "effort"):
+            if getattr(args, name) is not None:
+                parser.error(f"--{name} does not go with `questions`")
+        if args.live and (args.json or args.out is not None):
+            parser.error("--json and --out show what is there, so they do not go with --live")
+    if args.action not in ("report", "quality", "questions") and (
+        args.json or args.out is not None
+    ):
+        parser.error("--json and --out go with `report`, `quality` and `questions` only")
     if args.no_reduction and (args.split == "test" or args.action not in ("run", "estimate")):
         parser.error("--no-reduction is only for running or estimating the development split")
     if args.split == "test":
@@ -369,6 +380,53 @@ def _tell_judged(left: "Judging", stopped: bool) -> int:
     return 1
 
 
+def _questions(args: argparse.Namespace, settings: Settings) -> int:
+    """Say how the questions about cases did and what is left, or with `--live` ask that."""
+    from recon.evaluate_questions import approve, build_results, offer, run_live, to_text
+    from recon.evaluation_base import dollars
+
+    repeats: int = args.repeats
+    if not args.live:
+        found = offer(settings, repeats=repeats)
+        if args.json or args.out is not None:
+            return _show(args, build_results(settings, found, repeats=repeats), to_text)
+        if found.replies:
+            print(to_text(build_results(settings, found, repeats=repeats)))
+        if not found.left:
+            print("Nothing is left to ask.")
+            return 0
+        _tell_questions(found)
+        print(f"The budget leaves {dollars(found.allowance_nusd)} for development.")
+        print("Nothing was asked. Real calls cost money; ", end="")
+        print(f"for them, add --live --max-usd {found.least_max_usd}.")
+        return 0
+
+    _tell_questions(approve(settings, repeats=repeats, max_nusd=args.max_usd))
+    try:
+        say = partial(print, flush=True)
+        found, stopped = run_live(settings, repeats=repeats, max_nusd=args.max_usd, say=say)
+        print(to_text(build_results(settings, found, repeats=repeats)), end="")
+        if found.left:
+            _say(
+                f"{'stopped' if stopped else 'not complete'}: {len(found.left)} not answered; the "
+                "same command goes on, and what is finished is not paid for again"
+            )
+        code = 1 if found.left else 0
+    except Exception as error:
+        code = _explain(error)
+    sys.stdout.flush()
+    sys.stderr.flush()
+    os._exit(code)  # a model call that does not answer would keep the process alive
+
+
+def _tell_questions(found: "QuestionOffer") -> None:
+    """Say what is left to ask and what it can cost."""
+    from recon.evaluation_base import dollars
+
+    print(f"Left to ask: {len(found.left)} of {len(found.asked)}.")
+    print(f"Estimate: {dollars(found.estimate_nusd)}. At most: {dollars(found.needed_nusd)}.")
+
+
 _LABELS: dict[str, "Label"] = {"s": "supported", "n": "not_supported", "f": "no_statement"}
 _KEYS = "s = supported, n = not supported, f = states no fact, q = stop: "
 
@@ -536,6 +594,7 @@ def _handle(parser: argparse.ArgumentParser, args: argparse.Namespace) -> int:
         "quality": _quality,
         "judge": _judge,
         "label": _label,
+        "questions": _questions,
     }
     try:
         settings = read_settings()
@@ -558,7 +617,8 @@ def register(subparsers: "argparse._SubParsersAction[argparse.ArgumentParser]") 
         help="measure the systems on cases with known answers; --live costs money",
         description="Measure the systems on cases with known answers. Without --live no model is "
         "asked, and `run` and `judge` only say what it would cost. `judge` asks Jev whether what "
-        "System 2 wrote is supported, and `label` lets a person check Jev.",
+        "System 2 wrote is supported, and `label` lets a person check Jev. `questions` measures "
+        "the answers to questions about a case.",
     )
     parser.add_argument(
         "action", nargs="?", choices=_ACTIONS, default="run", help="default: %(default)s"
@@ -605,8 +665,10 @@ def register(subparsers: "argparse._SubParsersAction[argparse.ArgumentParser]") 
     parser.add_argument(
         "--browser", action="store_true", help="with label: on a page of this machine"
     )
-    parser.add_argument("--json", action="store_true", help="with report or quality: as JSON")
     parser.add_argument(
-        "--out", type=Path, metavar="FILE", help="with report or quality: into a file"
+        "--json", action="store_true", help="with report, quality or questions: as JSON"
+    )
+    parser.add_argument(
+        "--out", type=Path, metavar="FILE", help="with report, quality or questions: into a file"
     )
     parser.set_defaults(handler=partial(_handle, parser))
