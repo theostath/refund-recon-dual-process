@@ -1,7 +1,7 @@
 """What the page says about a case and offers for a run, worked out by its own modules in Node.
 
-`about.js` and `choice.js` touch no document, so they can be asked directly. How it looks is checked
-in a browser.
+`about.js`, `asking.js` and `choice.js` touch no document, so they can be asked directly. How it
+looks is checked in a browser.
 """
 
 import json
@@ -9,13 +9,15 @@ import shutil
 import subprocess
 from collections.abc import Callable
 from pathlib import Path
-from typing import Any
+from typing import Any, get_args
 
 import pytest
 
 from recon import console
 from recon.facts import RefundCase, compute_facts
 from recon.generate import load_served
+from recon.questions import SOURCES
+from recon.store import QuestionProblem
 
 STATIC = Path(console.__file__).parent / "static"
 STORY = "case-f3f649a4"
@@ -272,3 +274,108 @@ def test_nothing_is_chosen_at_first(ask: Ask) -> None:
     (found,) = ask("choice.js", "startChoice", [[LIVE, fresh]])
     assert found["chosen"] == 0
     assert found["request"] == {"case_ids": [], "model": "a/usual", "effort": "low"}
+
+
+# Questions about a case
+
+ASKED = {"off_reason": None, "left_case": 9, "left_today": 39, "questions": []}
+WAITING = {**ASKED, "questions": [{"id": "q", "state": "queued"}]}
+HERE = {"allowed": True, "worker": 4711, "state": "in_review"}
+
+
+def box(ask: Ask, asked: dict[str, Any] | None, **changes: Any) -> dict[str, Any]:  # noqa: ANN401
+    """What the box for questions says about itself."""
+    found: dict[str, Any] = ask("asking.js", "boxState", [[asked, HERE | changes]])[0]
+    return found
+
+
+def test_every_problem_of_a_question_has_words_of_its_own(ask: Ask) -> None:
+    codes = get_args(QuestionProblem)
+    said = ask("asking.js", "problemText", [[code] for code in codes])
+    assert len(set(said)) == len(codes)
+    for code, text in zip(codes, said, strict=True):
+        assert text.endswith("."), code
+        assert code == "budget" or code not in text
+    assert ask("asking.js", "problemText", [["new_code"]]) == [said[codes.index("internal")]]
+
+
+def test_an_open_box_says_how_many_questions_are_left(ask: Ask) -> None:
+    said = box(ask, ASKED)
+    assert (said["off"], said["waiting"], said["ready"]) == (None, None, True)
+    assert "9 more" in said["left"]
+    assert "39 more" in said["left"]
+    # Fewer are left today than for the case: only the smaller number matters.
+    assert "3 more" in box(ask, ASKED | {"left_today": 3})["left"]
+    assert "9" not in box(ask, ASKED | {"left_today": 3})["left"]
+
+
+def test_a_box_that_takes_no_question_says_why(ask: Ask) -> None:
+    said = {
+        "replay": box(ask, ASKED | {"off_reason": "replay"}),
+        "case": box(ask, ASKED | {"left_case": 0}),
+        "day": box(ask, ASKED | {"left_today": 0}),
+        "role": box(ask, ASKED, allowed=False),
+        "unread": box(ask, {"error": "The console does not answer."}),
+    }
+    assert all(one["off"] and not one["ready"] for one in said.values())
+    assert len({one["off"] for one in said.values()}) == len(said)
+    assert "saved answers" in said["replay"]["off"]
+    assert "this case" in said["case"]["off"]
+    assert "today" in said["day"]["off"]
+    assert "The console does not answer." in said["unread"]["off"]
+
+
+def test_a_box_that_waits_says_for_what(ask: Ask) -> None:
+    working, alone = box(ask, WAITING), box(ask, WAITING, worker=None)
+    assert not working["ready"]
+    assert not alone["ready"]
+    assert working["waiting"] != alone["waiting"]
+    assert "No worker" in alone["waiting"]
+    assert "10 minutes" in alone["waiting"]
+    # The last question may wait after all were used up. The text about waiting comes first.
+    assert box(ask, WAITING | {"left_case": 0})["waiting"] == working["waiting"]
+
+
+def test_nothing_is_said_before_the_first_answer_of_the_console(ask: Ask) -> None:
+    said = box(ask, None)
+    assert (said["off"], said["waiting"], said["ready"]) == (None, None, False)
+
+
+@pytest.mark.parametrize(
+    ("state", "told"), [("queued", True), ("investigating", True), ("in_review", False)]
+)
+def test_a_case_that_is_still_worked_on_can_change(ask: Ask, state: str, told: bool) -> None:
+    assert bool(box(ask, ASKED, state=state)["moving"]) is told
+
+
+def test_every_source_has_a_place_on_the_page(ask: Ask) -> None:
+    places = ask("asking.js", "placeOf", [[source] for source in (*SOURCES, "refund-1", "note-2")])
+    assert places[-2:] == ["record-refund-1", "record-note-2"]
+    text = "\n".join(path.read_text(encoding="utf-8") for path in STATIC.glob("*.js"))
+    for source, place in zip(SOURCES, places, strict=False):
+        key = place.removeprefix("s-")
+        assert f'section("{key}"' in text or f'id: "{place}"' in text, source
+    names = ask("asking.js", "sourceName", [[source] for source in SOURCES])
+    assert len(set(names)) == len(SOURCES)
+    assert not set(names) & set(SOURCES)
+
+
+def test_an_answer_says_when_the_case_has_changed_since(ask: Ask) -> None:
+    question = {"case_read_at": 1000}
+    assert ask("asking.js", "isOld", [[question, 999], [question, 1000], [question, 1001]]) == [
+        False,
+        False,
+        True,
+    ]
+
+
+def test_the_length_of_a_question_is_counted_as_the_console_does(ask: Ask) -> None:
+    texts = ["", "  \n", "Why?", " " + "x" * 500 + " ", "x" * 501, "\U0001f600" * 500]
+    said = ask("asking.js", "fits", [[text] for text in texts])
+    assert said == [False, False, True, True, False, True]
+
+
+def test_the_example_questions_can_be_sent(ask: Ask) -> None:
+    examples = ask("asking.js", "examples", [[]])[0]
+    assert len(set(examples)) == 3
+    assert all(ask("asking.js", "fits", [[text] for text in examples]))

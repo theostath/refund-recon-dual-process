@@ -191,6 +191,7 @@ def test_the_page_offers_everything_the_api_can_do() -> None:
         "/api/reviews/",
         "/decision",
         "/cancel",
+        "/questions",
     ]
     assert [path for path in paths if path not in text] == []
     actions = [
@@ -204,12 +205,20 @@ def test_the_page_offers_everything_the_api_can_do() -> None:
         "kill-worker",
         "restart-worker",
         "sign-out",
+        "ask-question",
     ]
     assert [action for action in actions if not re.search(rf"[\"'`]{action}[\"'`]", text)] == []
     fields = ["X-Recon-Action", "may_decide", "unknown_costs", "support_score", "claim_scores"]
     fields += ["clear_case_ids", "saved_case_ids"]
+    fields += ["off_reason", "left_case", "left_today", "case_read_at"]
     fields += ["posted_cents", "closed_without_person", "steps_known", "uncertain"]
     assert [name for name in fields if name not in text] == []
+
+
+def test_the_box_for_questions_says_what_not_to_type() -> None:
+    text = "\n".join(path.read_text(encoding="utf-8") for path in files())
+    assert "Do not type personal data that the case does not have." in text
+    assert "It can be wrong, and it decides nothing." in text
 
 
 # How the files are served
