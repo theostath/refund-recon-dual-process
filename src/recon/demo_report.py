@@ -102,7 +102,7 @@ _MOMENTS = {
     "after_save_before_checkpoint": "right after System 2's answer was saved",
     LEDGER_CRASH_POINT: "right after the ledger entry was saved",
 }
-_CHECKS = {
+CHECKS = {
     "killed": "the worker really died in the middle, and another one finished the case",
     "attempts": "only a call that was lost is made a second time",
     "states": "every case has ended, and so has all work on it",
@@ -488,17 +488,17 @@ def tell_check(records: Records, cases: Sequence[Told], *, clear: str) -> bool:
     workflows = records.workflows()
     checks: dict[str, Iterator[tuple[Told, str]]] = {
         "killed": _check_killed(records, cases, workflows),
-        "attempts": _check_attempts(records, cases),
-        "states": _check_states(records, cases, workflows, clear),
-        "decision": _check_decision(records, cases),
-        "ledger": _check_ledger(records, cases),
-        "trace": _check_trace(records, cases),
-        "costs": _check_costs(records, cases),
+        "attempts": check_attempts(records, cases),
+        "states": check_states(records, cases, workflows, clear),
+        "decision": check_decision(records, cases),
+        "ledger": check_ledger(records, cases),
+        "trace": check_trace(records, cases),
+        "costs": check_costs(records, cases),
         "no-model": _check_no_model(records, cases, clear),
     }
     say()
     say("Did all go as it should? This is what the databases have to show for every case:")
-    for name, meaning in _CHECKS.items():
+    for name, meaning in CHECKS.items():
         say(f"- {name}: {meaning}")
     passed = True
     for name, problems in checks.items():
@@ -539,7 +539,7 @@ def _check_killed(
             yield told, "DBOS did not take the work up a second time"
 
 
-def _check_attempts(records: Records, cases: Sequence[Told]) -> Iterator[tuple[Told, str]]:
+def check_attempts(records: Records, cases: Sequence[Told]) -> Iterator[tuple[Told, str]]:
     """The table of section 4, and no other call tried twice."""
     for told in cases:
         attempts = records.attempts(told)
@@ -563,7 +563,7 @@ def _check_attempts(records: Records, cases: Sequence[Told]) -> Iterator[tuple[T
                 yield told, f"{_count(again, 'call was', 'calls were')} made after the posting"
 
 
-def _check_states(
+def check_states(
     records: Records, cases: Sequence[Told], workflows: dict[str, WorkflowStatus], clear: str
 ) -> Iterator[tuple[Told, str]]:
     """Every case is where it should be, with nothing left to do."""
@@ -593,7 +593,7 @@ def _decisions(records: Records, told: Told) -> list[dict[str, Any]]:
     ]
 
 
-def _check_decision(records: Records, cases: Sequence[Told]) -> Iterator[tuple[Told, str]]:
+def check_decision(records: Records, cases: Sequence[Told]) -> Iterator[tuple[Told, str]]:
     """One decision, carried out, where a person was needed."""
     for told in cases:
         found = [str(one["status"]) for one in _decisions(records, told)]
@@ -604,7 +604,7 @@ def _check_decision(records: Records, cases: Sequence[Told]) -> Iterator[tuple[T
             yield told, f"its decision is {found[0]}"
 
 
-def _check_ledger(records: Records, cases: Sequence[Told]) -> Iterator[tuple[Told, str]]:
+def check_ledger(records: Records, cases: Sequence[Told]) -> Iterator[tuple[Told, str]]:
     """One entry for a posted case, and none for another."""
     for told in cases:
         state = records.case(told.run_id, told.case_id)["state"]
@@ -613,7 +613,7 @@ def _check_ledger(records: Records, cases: Sequence[Told]) -> Iterator[tuple[Tol
             yield told, f"it is {state} and has {_count(found, 'entry', 'entries')}"
 
 
-def _check_trace(records: Records, cases: Sequence[Told]) -> Iterator[tuple[Told, str]]:
+def check_trace(records: Records, cases: Sequence[Told]) -> Iterator[tuple[Told, str]]:
     """Every step is under the ID that is saved with the case."""
     for told in cases:
         saved = _trace_id(records.case(told.run_id, told.case_id))
@@ -625,7 +625,7 @@ def _check_trace(records: Records, cases: Sequence[Told]) -> Iterator[tuple[Told
             yield told, f"{others} of its {len(spans)} steps are under another ID"
 
 
-def _check_costs(records: Records, cases: Sequence[Told]) -> Iterator[tuple[Told, str]]:
+def check_costs(records: Records, cases: Sequence[Told]) -> Iterator[tuple[Told, str]]:
     """No cost is missing but that of a lost call."""
     for told in cases:
         for one in records.attempts(told):

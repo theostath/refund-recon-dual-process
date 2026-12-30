@@ -331,7 +331,7 @@ class Service:
             if earlier is not None:
                 if earlier != content:
                     raise RequestMismatch("this request key was used for another case")
-                return _investigation(session, client_id, handle)
+                return read_investigation(session, client_id, handle)
 
             started, refused = self._start_outside(session, client_id, handle, case_id)
             if started is not None:
@@ -350,7 +350,7 @@ class Service:
                     created_at=clock_ms(None),
                 )
             )
-            found = _investigation(session, client_id, handle)
+            found = read_investigation(session, client_id, handle)
         if started is not None:
             self._queue_starts(started)
         return found
@@ -365,7 +365,7 @@ class Service:
                 grant = authorize(
                     session, token=token, interface=interface, scope="investigations:read"
                 )
-                return _investigation(session, grant.client_id, handle)
+                return read_investigation(session, grant.client_id, handle)
 
         def rests(found: Investigation) -> bool:
             return found.refused is not None or found.state in {"in_review", *FINAL_STATES}
@@ -378,7 +378,7 @@ class Service:
             grant = authorize(
                 session, token=token, interface=interface, scope="investigations:create"
             )
-            found = _investigation(session, grant.client_id, handle)
+            found = read_investigation(session, grant.client_id, handle)
             if found.refused is not None:
                 raise store.StateConflict("the investigation was refused", "refused")
             store.cancel_case(
@@ -563,7 +563,7 @@ def _case_view(session: Session, run_id: str, case_id: str) -> CaseView:
     )
 
 
-def _investigation(session: Session, client_id: str, handle: str) -> Investigation:
+def read_investigation(session: Session, client_id: str, handle: str) -> Investigation:
     """What a client may know of its own investigation."""
     columns = store.client_requests.c
     query = sa.select(columns.case_id, columns.outcome).where(

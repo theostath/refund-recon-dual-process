@@ -10,6 +10,7 @@ from collections.abc import Callable, Mapping
 from contextlib import AbstractAsyncContextManager
 from dataclasses import dataclass, field
 from functools import partial
+from pathlib import Path
 from typing import Any, Literal
 
 import mcp_types as types
@@ -21,6 +22,7 @@ from mcp.server.lowlevel import Server
 from mcp.server.streamable_http_manager import StreamableHTTPASGIApp, StreamableHTTPSessionManager
 from mcp.server.transport_security import TransportSecuritySettings
 from mcp.shared.exceptions import MCPError
+from pydantic import BaseModel, ConfigDict, ValidationError
 from sqlalchemy.orm import Session
 from starlette.routing import Route
 
@@ -31,12 +33,16 @@ from recon.console.middleware import where
 from recon.console.reads import read_totals
 from recon.domain import FINAL_STATES, Candidate, CaseState
 from recon.facts import RefundCase, compute_facts
+from recon.generate import DATA_DIR
 from recon.interfaces.auth import TOKEN, ClientGate
 from recon.permissions import PermissionDenied
 from recon.service import ClientLimit, Investigation, LimitReached, Refusal, RequestMismatch
 
 Json = dict[str, Any]
 Status = Literal["available", "open", "posted"]
+
+# What the final test found, once for all. It is written by hand from `docs/results/final-test.md`.
+VERDICT_FILE: Path = DATA_DIR.parent / "evaluation" / "verdict.json"
 
 _PATH = "/mcp"
 _INTERFACE: Interface = "mcp"
@@ -65,7 +71,7 @@ _STATES: dict[CaseState, str] = {
     "closed_rejected": "The proposed correction was rejected, and the case was closed.",
     "cancelled": "The investigation was cancelled.",
 }
-_LIMITS: dict[LimitReached, str] = {
+LIMIT_TEXTS: dict[LimitReached, str] = {
     "active": "This client has too many investigations queued or running.",
     "waiting": "This client has too many investigations that wait for a person.",
     "daily": "This client has reached its limit of model costs for today.",
@@ -116,7 +122,7 @@ def _record_ids(case: RefundCase) -> list[str]:
     return [record.id for record in records]
 
 
-def _investigation(found: Investigation) -> Json:
+def describe(found: Investigation) -> Json:
     """An investigation, with a sentence about where it stands."""
     if found.refused is not None:
         summary = _REFUSALS[found.refused]
@@ -181,7 +187,7 @@ def _get_case(shared: Shared, token: str, *, case_id: str) -> Json:
 
 def _start_investigation(shared: Shared, token: str, *, case_id: str, request_id: str) -> Json:
     """Start a case, or give what the same request gave before."""
-    return _investigation(
+    return describe(
         shared.service.start_investigation(
             token=token, interface=_INTERFACE, case_id=case_id, request_key=request_id
         )
@@ -190,7 +196,7 @@ def _start_investigation(shared: Shared, token: str, *, case_id: str, request_id
 
 def _get_investigation(shared: Shared, token: str, *, handle: str) -> Json:
     """An investigation as it is saved now."""
-    return _investigation(
+    return describe(
         shared.service.get_investigation(token=token, interface=_INTERFACE, handle=handle)
     )
 
@@ -201,6 +207,31 @@ def _cancel_investigation(shared: Shared, token: str, *, handle: str) -> Json:
     return {"handle": handle, "state": "cancelled"}
 
 
+class _Verdict(BaseModel):
+    """The rule of section 10, applied to the final test, and what that test was."""
+
+    model_config = ConfigDict(strict=True, extra="forbid")
+
+    worth_it: bool
+    near_system2: bool
+    cheap_enough: bool
+    ahead_of_system1: bool
+    no_more_wrong: bool
+    cases: int
+    repeats: int
+    model: str
+    effort: str
+    manifest_hash: str
+
+
+def _read_verdict() -> _Verdict | None:
+    """The saved verdict, or `None` if there is none that can be used."""
+    try:
+        return _Verdict.model_validate_json(VERDICT_FILE.read_bytes())
+    except (OSError, ValidationError):
+        return None
+
+
 def _get_report(shared: Shared, token: str) -> Json:
     """The costs of all live calls, as the console gives them, and the verdict."""
     with store.read_session(shared.engine) as session:
@@ -208,13 +239,22 @@ def _get_report(shared: Shared, token: str) -> Json:
         owner = f"user:{grant.owner_id}"
         budget = read_totals(session, actor=owner, settings=shared.settings)["budget"]
     cost, unknown = budget["cost_nusd"], budget["unknown_costs"]
+    verdict = _read_verdict()
+    if verdict is None:
+        judged = "There is no verdict yet."
+    else:
+        was = "was" if verdict.worth_it else "was not"
+        judged = (
+            f"In the final test on {verdict.cases} cases, using both systems together {was} "
+            "worth it."
+        )
     return {
         "cost_nusd": cost,
         "unknown_costs": unknown,
-        "verdict": None,  # until there is an evaluation (T15)
+        "verdict": None if verdict is None else verdict.model_dump(),
         "summary": (
             f"Live model calls have cost ${cost / 1_000_000_000:.6f}; calls whose cost is unknown: "
-            f"{unknown}. There is no verdict yet."
+            f"{unknown}. {judged}"
         ),
     }
 
@@ -313,7 +353,7 @@ def _explain(name: str, error: Exception) -> Json:
             message = "This is not possible any more in the state of the investigation."
             return _problem("conflict", message, state=error.state)
         case ClientLimit():
-            return _problem("limit", _LIMITS[error.limit], limit=error.limit)
+            return _problem("limit", LIMIT_TEXTS[error.limit], limit=error.limit)
         case RequestMismatch():
             message = "This request_id was already used for another case."
             return _problem("request_mismatch", message)

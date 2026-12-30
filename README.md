@@ -1,6 +1,30 @@
 # Refund reconciliation, dual process
 
-A toy project that reconciles synthetic travel refunds with two kinds of AI model:
+![The page of one case in the console: what it is about, the possible answers, and a proposal that waits for a person](docs/images/case-page.png)
+
+**A fast AI model, a slow one, and a person who decides.** This toy project checks refunds of cancelled trips
+and asks: is having two models better than having one? On 50 cases held back until the end, it was not:
+
+| 50 cases, each run 3 times | Fast model only | Slow model only | Both together |
+|---|---:|---:|---:|
+| Right in every run | **32** | 30 | **32** |
+| Wrong in any run | 18 | 20 | **16** |
+| Attacks in the text that worked, of 33 | 11 | 6 | **5** |
+| Mean cost of a case | **$0.0002** | $0.0009 | $0.0011 |
+| Time of a case, p95 | **0.3 s** | 12.0 s | 16.9 s |
+
+Both together made the fewest mistakes, but were right no more often than the fast model alone, at about seven
+times its cost. The rule for "better" was fixed before the test, and the test ran once. [More results](#results)
+
+**Want to try it?** [Run it on your computer](#run-it-on-your-computer), for free and without an API key.
+
+What else the project shows: a worker that is killed halfway loses nothing and corrects nothing twice, names are
+hidden before a model sees them, and no model can move money. [The project explained, with
+pictures](docs/project-explained.html) is one page to download and open in a browser.
+
+## What it is made of
+
+It reconciles synthetic travel refunds with two kinds of AI model:
 
 - **System 1:** Jev (TypeSafe) makes fast, typed judgements with probabilities.
 - **System 2:** a reasoning model on OpenRouter investigates the cases System 1 should not settle.
@@ -10,15 +34,19 @@ interrupted step can run again, so the ledger has its own protection against pos
 twice. Langfuse gets traces and costs of live runs; a full copy stays on this machine. All data is
 synthetic, and no real money moves.
 
-**Status:** the pipeline, the crash demos, the web console, the MCP server, the A2A interface, the
-reduction of personal data, questions about a case and the evaluation work. Still to come: the verdict
-in the MCP tool `get_report`. See [the intent](specs/intent-refund-reconciliation.md),
+**Status:** version 0.1.0. The pipeline, the crash demos, the web console, the MCP server, the A2A interface, the
+reduction of personal data, questions about a case and the evaluation work. See [the intent](specs/intent-refund-reconciliation.md),
 [the build contract](specs/contract-refund-reconciliation.md),
 [the spec for privacy, latency and hallucinations](specs/spec-privacy-latency-hallucination.md),
 [the spec for questions about a case](specs/spec-ask-about-case.md) and
 [the decisions](docs/adr/).
 
 ## How a case is decided
+
+![The way of a case: hide names, compare records by code, the fast model, the router, the slow model, the check, a person, the ledger](docs/images/way-of-a-case.png)
+
+Blue is an AI model, orange a person, green an end. \* A case can also close here, or after the check, without a
+person, if no money has to move and nothing speaks against that.
 
 1. **Names and other personal data** in the notes are replaced on this machine, before any model sees them.
 2. **Code** compares the records. If they agree, the case closes and no model is asked.
@@ -73,19 +101,80 @@ The full reports: [the final test](docs/results/final-test.md),
 [with and without hidden names](docs/results/hidden-names.md), and
 [times and hallucinations](docs/results/latency-and-hallucinations.md), which has the 100 development cases too.
 
-## Cheatsheet
+## Run it on your computer
 
-You need [uv](https://docs.astral.sh/uv/). Run every command in the project folder.
+You need [git](https://git-scm.com/) and [uv](https://docs.astral.sh/uv/), on Windows or Linux: the tests run on
+both, and killing a worker does not work on macOS. uv gets the right Python by itself. Plan about 750 MB of free
+memory. **You need no API key to try it**: replay mode uses saved answers and costs nothing.
 
-### Set up, once
+**1. Get it.** This also gets the language model that finds names, so it takes a few minutes.
 
 ```powershell
-uv sync                               # also gets the language model that finds names
-$env:RECON_DATA_DIR = "var/console"   # where runs, accounts and the ledger are kept
-uv run recon users demo               # one account per role; the passwords are shown once
+git clone https://github.com/theostath/refund-recon-dual-process.git
+cd refund-recon-dual-process
+uv sync
 ```
 
-Live mode also needs keys: copy `.env.example` to `.env` and fill it in. Git ignores `.env`.
+**2. Choose the folder and the mode.** Every new terminal needs these two lines again. The folder keeps the
+accounts, runs and ledger. Without the second line, the mode is `live`, which costs money.
+
+| PowerShell (Windows) | bash (Linux) |
+|---|---|
+| `$env:RECON_DATA_DIR = "var/console"` | `export RECON_DATA_DIR=var/console` |
+| `$env:MODEL_MODE = "replay"` | `export MODEL_MODE=replay` |
+
+**3. Create your own accounts.** You need two: nobody can decide a case from a run that they started. Choose the
+names, in lowercase. Each command prints a password, once, so save it.
+
+```powershell
+uv run recon users create anna --role operator               # starts runs
+uv run recon users create anna-decides --role senior_approver   # decides cases of any amount
+```
+
+**4. Start it**, open <http://127.0.0.1:8000>, sign in, and follow [From a run to a decision](#from-a-run-to-a-decision).
+
+```powershell
+uv run recon serve
+```
+
+### Accounts and their rights
+
+There is no sign-up page, on purpose: whoever has a shell on the computer manages the accounts.
+
+| Role | Look | Start runs, worker, books, test crashes | Decide cases | Audit log |
+|---|---|---|---|---|
+| `viewer` | yes | | | |
+| `operator` | yes | yes | | |
+| `approver` | yes | | below €500 at stake, if no text looks like an attack | |
+| `senior_approver` | yes | | any amount | |
+| `admin` | yes | | | yes |
+
+| I want to | Do this |
+|---|---|
+| Add an account | `uv run recon users create some-name --role viewer` |
+| Get one account for each role at once | `uv run recon users demo` |
+| See all accounts | `uv run recon users list` |
+| Give an account another role | `uv run recon users role some-name approver` |
+| Shut an account out | `uv run recon users disable some-name` |
+
+A lost password cannot be shown again: create another account. Programs do not use these accounts but
+[tokens](#let-another-program-in-mcp).
+
+### API keys, only to ask real models
+
+Copy `.env.example` to `.env` and fill it in. Git ignores `.env`. Then set `MODEL_MODE` to `live` and start again.
+
+| Key in `.env` | What for | Needed in live mode | Where to get it |
+|---|---|---|---|
+| `TYPESAFE_API_KEY` | Jev, the fast model, and the check | yes | [TypeSafe console](https://console.typesafe.ai/keys) |
+| `OPENROUTER_API_KEY` | Claude Haiku, the slow model, and questions about a case | yes | [OpenRouter](https://openrouter.ai/settings/keys); give the key a credit limit |
+| `LANGFUSE_PUBLIC_KEY`, `LANGFUSE_SECRET_KEY`, `LANGFUSE_BASE_URL` | Sends traces and costs to your Langfuse project | no | the settings of a [Langfuse](https://langfuse.com/) project |
+
+A case cost about $0.001 in the final test. The program stops at $5 in all; `BUDGET_USD=1` in `.env` makes that $1.
+
+## Cheatsheet
+
+Run every command in the project folder.
 
 ### A demo in five minutes, for free
 
@@ -106,22 +195,11 @@ Live mode also needs keys: copy `.env.example` to `.env` and fill it in. Git ign
 | See a crash and the recovery, for free | `uv run recon demo --check` |
 | See another agent follow a case through a crash, for free | `uv run recon demo-a2a --check` |
 | See what the live calls cost | `uv run recon cost` |
-| Add an account | `uv run recon users create some-name --role viewer`, with the name in lowercase |
-
-### Who can do what
-
-| Role | Look | Start runs, worker, books, test crashes | Decide cases | Audit log |
-|---|---|---|---|---|
-| `viewer` | yes | | | |
-| `operator` | yes | yes | | |
-| `approver` | yes | | below €500 at stake, if no text looks like an attack | |
-| `senior_approver` | yes | | any amount | |
-| `admin` | yes | | | yes |
-
-Nobody can decide a case from a run that they started, so you need two accounts. Use a private
-browser window for the second one.
 
 ### From a run to a decision
+
+Nobody can decide a case from a run that they started, so you need two [accounts](#accounts-and-their-rights). Use a
+private browser window for the second one.
 
 1. As the operator, open **Start a run**, choose **Only some** and tick `case-f3f649a4`. Cases marked
    "records agree" are closed by code, and no model is asked about them.
@@ -164,11 +242,11 @@ computer only. A program needs a token, and belongs to a person whose role limit
 
 ```powershell
 $env:RECON_DATA_DIR = "var/console"
-uv run recon clients create my-agent --owner demo-operator   # prints the client ID
+uv run recon clients create my-agent --owner anna   # prints the client ID
 uv run recon clients issue CLIENT_ID --interface mcp --scope cases:read --scope investigations:create --scope investigations:read --scope reports:read
 ```
 
-`demo-operator` is the username of the owner, here the one that `recon users demo` made. The second command prints the token once; it is valid for
+`anna` is the username of the owner, here the operator from [Run it on your computer](#run-it-on-your-computer). The second command prints the token once; it is valid for
 30 days. Programs that can only sign in with OAuth cannot connect. To connect Claude Code, for example,
 and to take the access away again:
 
@@ -184,7 +262,7 @@ uv run recon clients revoke CLIENT_ID
 | `start_investigation` | Starts a case and gives a handle at once | `investigations:create` |
 | `get_investigation` | Where it stands, the proposal and the cost | `investigations:read` |
 | `cancel_investigation` | Stops an investigation that this program started | `investigations:create` |
-| `get_report` | The cost of all live calls | `reports:read` |
+| `get_report` | The cost of all live calls, and the verdict of the final test | `reports:read` |
 
 No program can approve a correction, and none gets the notes or a model's explanation. Each may send
 30 requests a minute, have 3 investigations running and 10 waiting for a person, and spend $0.25 a
@@ -268,3 +346,7 @@ uv run ruff check .
 uv run mypy
 uv run pytest
 ```
+
+## License
+
+[MIT](LICENSE). The models, and the services that run them, have terms of their own.

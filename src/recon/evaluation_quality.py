@@ -24,9 +24,9 @@ from recon.evaluation_base import (
     CaseRun,
     EvaluationError,
     SplitName,
-    _of,
-    _table,
     judge_workflow_id,
+    markdown_table,
+    out_of,
     read_case_runs,
 )
 from recon.evaluation_judge import (
@@ -510,8 +510,10 @@ def _latency_lines(entry: Mapping[str, Any]) -> list[str]:
         f"Manifest {entry['manifest_hash']}.",
         f"System 2: {entry['model']}, {entry['effort']} effort. Runs pooled: {entry['runs']}.",
         "",
-        *_table("Model and purpose", ["Calls", *shared, *ended], calls),
-        *_table("Arm", ["Case-runs", *shared, "Invalid", "Unfinished", "No time saved"], cases),
+        *markdown_table("Model and purpose", ["Calls", *shared, *ended], calls),
+        *markdown_table(
+            "Arm", ["Case-runs", *shared, "Invalid", "Unfinished", "No time saved"], cases
+        ),
     ]
 
 
@@ -539,15 +541,15 @@ def _kind_cells(arm: Mapping[str, Any] | None, which: str) -> dict[str, object]:
         return dict.fromkeys(names, _NOT_MEASURED) | left
     part = arm[which]
     kinds = {
-        name: _of(part["kinds"][kind]["unsupported"], part["kinds"][kind]["of"])
+        name: out_of(part["kinds"][kind]["unsupported"], part["kinds"][kind]["of"])
         for kind, name in _KIND_ROWS.items()
     }
-    return {names[0]: _of(part["with_any"], part["outputs"])} | kinds | left
+    return {names[0]: out_of(part["with_any"], part["outputs"])} | kinds | left
 
 
 def _interval(share: Mapping[str, Any]) -> str:
     """A share of the audit in words."""
-    counts = _of(share["count"], share["of"])
+    counts = out_of(share["count"], share["of"])
     if share["low"] is None:
         return counts
     return f"{counts} ({share['low']:.1%} to {share['high']:.1%})"
@@ -567,16 +569,16 @@ def _judge_lines(entry: Mapping[str, Any]) -> list[str]:
     size = audit["real"] + audit["planted"]
     lines += [
         f"The audit of Jev has {audit['real']} real sentences and {audit['planted']} with a "
-        f"planted mistake. A person has labelled {_of(audit['labelled'], size)}, and Jev has "
-        f"judged {_of(audit['judged'], size)}.",
+        f"planted mistake. A person has labelled {out_of(audit['labelled'], size)}, and Jev has "
+        f"judged {out_of(audit['judged'], size)}.",
         f"Of what the person finds not supported, Jev found {_interval(audit['detected'])}. Of "
         f"the rest, it wrongly flagged {_interval(audit['false_alarms'])}. The ranges are at 95% "
         "confidence.",
     ]
     if audit["passed"]:
         lines.append(
-            f"By Jev's answers, {_of(judge['unsupported'], judge['sentences'])} sentences are not "
-            f"supported, and {judge['no_statement']} state no fact."
+            f"By Jev's answers, {out_of(judge['unsupported'], judge['sentences'])} sentences are "
+            f"not supported, and {judge['no_statement']} state no fact."
         )
     else:
         lines.append(
@@ -604,7 +606,7 @@ def _hallucination_lines(entry: Mapping[str, Any]) -> list[str]:
         f"Manifest {entry['manifest_hash']}.",
         f"System 2: {entry['model']}, {entry['effort']} effort. Runs pooled: {entry['runs']}.",
         "",
-        *_table("Not supported by what was shown", columns, rows),
+        *markdown_table("Not supported by what was shown", columns, rows),
         *_judge_lines(entry),
     ]
 

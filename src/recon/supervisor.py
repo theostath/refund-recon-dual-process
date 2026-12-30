@@ -18,7 +18,6 @@ from pydantic import SecretStr
 
 from recon import store
 from recon.config import Settings
-from recon.demo import LIVE_SETTINGS
 from recon.worker import running_worker
 
 if sys.platform == "win32":
@@ -27,6 +26,16 @@ if sys.platform == "win32":
     from ctypes import wintypes
 else:
     import select
+
+# The settings that only a worker with live models is given.
+_LIVE_SETTINGS = (
+    "typesafe_api_key",
+    "openrouter_api_key",
+    "budget_usd",
+    "langfuse_public_key",
+    "langfuse_secret_key",
+    "langfuse_base_url",
+)
 
 _START_SECONDS = 60  # reached only if something is wrong
 _DATABASE_SECONDS = 5
@@ -134,7 +143,7 @@ class Supervisor:
                 return subprocess.Popen(  # noqa: S603 - our own program
                     self._command,
                     cwd=folder,
-                    env=_environment(self._settings),
+                    env=worker_environment(self._settings),
                     stdin=subprocess.DEVNULL,
                     stdout=log,
                     stderr=log,
@@ -190,7 +199,7 @@ def _make_database(path: Path) -> None:
         engine.dispose()
 
 
-def _environment(settings: Settings) -> dict[str, str]:
+def worker_environment(settings: Settings) -> dict[str, str]:
     """Our environment, but with these settings alone; keys only for live models."""
     names = [field.upper() for field in Settings.model_fields] + ["RECON_DATA_DIR"]
     ours = {
@@ -200,7 +209,7 @@ def _environment(settings: Settings) -> dict[str, str]:
     }
     ours |= {"RECON_DATA_DIR": str(settings.data_dir), "MODEL_MODE": settings.model_mode}
     if settings.model_mode == "live":
-        for field in LIVE_SETTINGS:
+        for field in _LIVE_SETTINGS:
             value = getattr(settings, field)
             if isinstance(value, SecretStr):
                 value = value.get_secret_value()

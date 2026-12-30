@@ -13,6 +13,7 @@ from starlette.requests import ClientDisconnect, HTTPConnection
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from recon import store
+from recon.console.body import read_body, replay
 from recon.console.errors import below_api, problem
 from recon.identity import User, check_session
 
@@ -114,11 +115,11 @@ class Gate:
                 answer = problem(415, "content_type", "The request must be JSON.")
                 await answer(scope, receive, send)
                 return
-            body = await _read_body(receive)
+            body = await read_body(receive, most=_MAX_BODY_BYTES)
             if body is None:
                 await problem(413, "too_large", "The request is too large.")(scope, receive, send)
                 return
-            receive = _replay(body, receive)
+            receive = replay(body, receive)
         if below_api(path) and path != SIGN_IN:
             token = HTTPConnection(scope).cookies.get(COOKIE)
             touch = writes or headers.get(_ACTION_HEADER) == "1"
@@ -136,34 +137,6 @@ class Gate:
         with begin(self._engine) as session:
             user = check_session(session, token=token, touch=touch)
         return None if user is None else Visitor(user, token)
-
-
-async def _read_body(receive: Receive) -> bytes | None:
-    """The whole body, or `None` as soon as it is too large, whatever length was announced."""
-    body = bytearray()
-    while True:
-        message = await receive()
-        if message["type"] == "http.disconnect":
-            raise ClientDisconnect
-        body += message.get("body", b"")
-        if len(body) > _MAX_BODY_BYTES:
-            return None
-        if not message.get("more_body", False):
-            return bytes(body)
-
-
-def _replay(body: bytes, receive: Receive) -> Receive:
-    """Give a body that was read once more, and then what really comes."""
-    given = False
-
-    async def replay() -> Message:
-        nonlocal given
-        if given:
-            return await receive()
-        given = True
-        return {"type": "http.request", "body": body, "more_body": False}
-
-    return replay
 
 
 def where(error: Exception) -> str:

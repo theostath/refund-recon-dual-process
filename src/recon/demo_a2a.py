@@ -30,18 +30,18 @@ from recon.clients import create_client, issue_token
 from recon.config import Settings
 from recon.console.app import create_app
 from recon.console.routes import Console
-from recon.demo import RECORDINGS, DemoError, _create_accounts, _Interrupts, _new_folder
+from recon.demo import RECORDINGS, DemoError, Interrupts, create_accounts, new_folder
 from recon.demo_report import (
-    _CHECKS,
+    CHECKS,
     Records,
     Told,
-    _check_attempts,
-    _check_costs,
-    _check_decision,
-    _check_ledger,
-    _check_states,
-    _check_trace,
     cause_text,
+    check_attempts,
+    check_costs,
+    check_decision,
+    check_ledger,
+    check_states,
+    check_trace,
     say,
     tell,
     tell_end,
@@ -80,8 +80,8 @@ def tell_story(
     """Run the whole demo in a new folder; see `recon.cli.demo_a2a.run_demo`."""
     # The report says what matters; without a handler, warnings would go to the terminal.
     logging.getLogger().addHandler(logging.NullHandler())
-    with _Interrupts() as interrupts:
-        folder = _new_folder(settings.data_dir)
+    with Interrupts() as interrupts:
+        folder = new_folder(settings.data_dir)
         settings = settings.model_copy(update={"data_dir": folder})
         supervisor = Supervisor(settings, recordings=recordings or RECORDINGS, command=command)
         demo = _Demo(settings, supervisor, cases, case_id)
@@ -121,7 +121,7 @@ class _Demo:
         app = create_app(settings, supervisor=supervisor, cases=cases, interfaces=[a2a], port=port)
         console: Console = app.state.console
         self._service = console.service
-        accounts = _create_accounts(settings)
+        accounts = create_accounts(settings)
         self._operator = accounts["operator"][0]
         self._approver, self._approver_name = accounts["senior_approver"]  # may decide any case
         with store.write_session(console.engine) as session:
@@ -312,18 +312,18 @@ class _Demo:
         """Print which expectations hold, or raise at the first that does not."""
         records, told = self._records, [self._told]
         checks = {
-            "attempts": _check_attempts(records, told),
-            "states": _check_states(records, told, records.workflows(), clear=""),
-            "decision": _check_decision(records, told),
-            "ledger": _check_ledger(records, told),
-            "trace": _check_trace(records, told),
-            "costs": _check_costs(records, told),
+            "attempts": check_attempts(records, told),
+            "states": check_states(records, told, records.workflows(), clear=""),
+            "decision": check_decision(records, told),
+            "ledger": check_ledger(records, told),
+            "trace": check_trace(records, told),
+            "costs": check_costs(records, told),
         }
         say()
         for name, problems in checks.items():
             for _, what in problems:
                 raise DemoError(f"the check {name} failed: {what}")
-            tell("OK", f"{name}: {_CHECKS[name]}")
+            tell("OK", f"{name}: {CHECKS[name]}")
         if len(records.entries(self._told)) != 1:
             raise DemoError("the check failed: the ledger has no entry for the case")
         tell("Result", "passed")

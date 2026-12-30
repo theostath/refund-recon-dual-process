@@ -31,7 +31,7 @@ _Feature = tuple[str, ...]
 def rules_only(facts: Facts) -> str:
     """The candidate of the first feasible type in `RULE_ORDER`."""
     feasible = {c.type for c in facts.candidates}
-    return _of_type(facts, next(kind for kind in RULE_ORDER if kind in feasible))
+    return of_type(facts, next(kind for kind in RULE_ORDER if kind in feasible))
 
 
 class BagOfWords:
@@ -51,9 +51,9 @@ class BagOfWords:
         features = _features(notes)
         known = sorted({c.type for c in facts.candidates} & self._examples.keys())
         if not known:
-            return _of_type(facts, "insufficient_evidence")
+            return of_type(facts, "insufficient_evidence")
         # `max` keeps the first of equals, which is the first name in the alphabet.
-        return _of_type(facts, max(known, key=lambda kind: self._score(features, kind)))
+        return of_type(facts, max(known, key=lambda kind: self._score(features, kind)))
 
     def _score(self, features: Counter[_Feature], kind: CorrectionType) -> float:
         """The logarithm of prior times likelihood."""
@@ -104,7 +104,7 @@ def _features(notes: Sequence[Note]) -> Counter[_Feature]:
     return found
 
 
-def _of_type(facts: Facts, kind: CorrectionType) -> str:
+def of_type(facts: Facts, kind: CorrectionType) -> str:
     """The candidate of a type with the largest amount, then the smallest ID."""
     candidates = [c for c in facts.candidates if c.type == kind]
     return min(candidates, key=lambda c: (-c.amount_cents, c.id)).id

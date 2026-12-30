@@ -160,7 +160,7 @@ not known" ("1 interrupted call"), where N is `unknown_costs` of `system2` and `
 - Spending is that of **every** `application.sqlite` under `RECON_DATA_DIR`, unknown costs at their reserve. The worker counts only what is in its own
   database, so its budget is what was spent there plus the allowance.
 - **Room for the calls that run at once.** Each call holds its reserve while it runs, so a run whose estimate just fits would hit its maximum, and
-  the case-runs that this stops are invalid and are paid again. The allowance must therefore cover the estimate **plus** `recon.worker._CASES_AT_ONCE` times the largest
+  the case-runs that this stops are invalid and are paid again. The allowance must therefore cover the estimate **plus** `recon.worker.CASES_AT_ONCE` times the largest
   `reserve_nusd` of any live attempt with this System 2 model in a run of the development split: of any manifest and effort, whatever became of the call or
   its case-run. Jev's calls are not of this model. The tests change that constant, wherever it was imported to. With nothing left to do no room is needed [C].
 

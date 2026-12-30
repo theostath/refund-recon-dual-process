@@ -115,7 +115,7 @@ def _count(value: object) -> int | None:
     return None
 
 
-def _dollars_to_nusd(value: object) -> int | None:
+def dollars_to_nusd(value: object) -> int | None:
     """A cost in dollars as whole nano-dollars, or `None` if it is not one."""
     if not isinstance(value, int | float) or isinstance(value, bool):
         return None
@@ -138,7 +138,7 @@ def read_usage(provider: str, input_nusd: int, body: object) -> Usage:
     return Usage(
         _count(usage.get("prompt_tokens")),
         _count(usage.get("completion_tokens")),
-        _dollars_to_nusd(usage.get("cost")),
+        dollars_to_nusd(usage.get("cost")),
     )
 
 

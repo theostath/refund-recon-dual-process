@@ -18,7 +18,7 @@ if TYPE_CHECKING:
     from recon.demo import Options
 
 _DEFAULT_CRASH_POINT = "mid_model_call"
-_INTERRUPTED = 130
+INTERRUPTED = 130
 
 
 class _DataSettings(BaseSettings):
@@ -40,7 +40,7 @@ class _LiveSettings(_DataSettings):
     budget_usd: Decimal | None = Field(default=None, ge=0)
 
 
-def _read_settings(*, live: bool) -> Settings:
+def read_settings(*, live: bool) -> Settings:
     """The default settings with the person's data folder, and for live models the keys."""
     from recon.demo import DemoError
 
@@ -102,7 +102,7 @@ def _demo(parser: argparse.ArgumentParser, args: argparse.Namespace) -> int:
         return _run(parser, args)
     except KeyboardInterrupt:
         print("recon: stopped; no worker is left", file=sys.stderr)
-        return _INTERRUPTED
+        return INTERRUPTED
 
 
 def _run(parser: argparse.ArgumentParser, args: argparse.Namespace) -> int:
@@ -112,7 +112,7 @@ def _run(parser: argparse.ArgumentParser, args: argparse.Namespace) -> int:
 
     options = _options(parser, args)
     try:
-        run_demo(options, _read_settings(live=args.live))
+        run_demo(options, read_settings(live=args.live))
     except DemoError as error:
         print(f"recon: {problem_text(str(error))}", file=sys.stderr)
     except (OSError, sa.exc.SQLAlchemyError) as error:

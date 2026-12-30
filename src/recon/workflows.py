@@ -97,7 +97,7 @@ Arm = Literal["system1", "system2", "both"]
 _NOT_REDUCED = (
     "this run was started without the reduction of personal data, so no model may see the case"
 )
-_QUESTION_TRIES = 2  # answers that code may refuse, and also provider attempts for each
+QUESTION_TRIES = 2  # answers that code may refuse, and also provider attempts for each
 _PAUSE_MARGIN_SECONDS = 0.1  # so that a pause is over when it has been waited out
 
 _log = logging.getLogger(__name__)
@@ -999,12 +999,12 @@ class Workflows:
     def _ask_until_good(self, question_id: str, prompt: QuestionPrompt) -> _Reply:
         """Ask, and once more if code refuses the answer. Each request has a checkpoint."""
         refusal: Refusal | None = None
-        for output_try in range(_QUESTION_TRIES):
+        for output_try in range(QUESTION_TRIES):
             ask = partial(
                 self._ask_once, question_id, prompt, refusal=refusal, output_try=output_try
             )
             reply = self._step("ask_question", ask)
-            for _ in range(1, _QUESTION_TRIES):
+            for _ in range(1, QUESTION_TRIES):
                 if not reply.again:
                     break
                 DBOS.sleep(self._retry_seconds)

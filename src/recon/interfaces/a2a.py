@@ -72,11 +72,9 @@ from recon.console.app import Shared
 from recon.console.middleware import where
 from recon.domain import FINAL_STATES, CaseState
 from recon.interfaces.auth import TOKEN, ClientGate
-from recon.interfaces.mcp import _LIMITS as LIMIT_TEXTS
-from recon.interfaces.mcp import _investigation as describe
+from recon.interfaces.mcp import LIMIT_TEXTS, describe
 from recon.permissions import PermissionDenied
-from recon.service import ClientLimit, Investigation, RequestMismatch
-from recon.service import _investigation as read_investigation
+from recon.service import ClientLimit, Investigation, RequestMismatch, read_investigation
 
 # Read when a request begins, since the tests replace the first two.
 SEND_SECONDS: float = 120  # how long a blocking send waits
