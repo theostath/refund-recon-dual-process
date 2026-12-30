@@ -87,7 +87,7 @@ Read on 2026-12-28 at `8fa0340`.
 - `src/recon/console/static/case.js`, `words.js`, `api.js`, `app.js`, `style.css`: the box.
 - `src/recon/evaluate_questions.py`, `src/recon/cli/eval.py` (action `questions`), `src/recon/evaluation_base.py`
   (D-9, D-22), `evaluation/questions/` (its cases): the evaluation.
-- `README.md`, `docs/adr/0006-questions-run-in-the-worker.md`.
+- `README.md`, `docs/adr/0006-answer-questions-in-the-worker.md`.
 
 `src/recon/hallucinations.py` and the prompts of both systems do not change.
 
@@ -223,6 +223,23 @@ none
 - The limits of D-15 and the end of the freeze (D-22) go into the README.
 
 ## AC status
+
+Checked on 30 December 2026 by the full suite and by an agent that had not written the code. Everything below ran and
+passed. The files are in `tests/q1_questions` unless another folder is named.
+
+| AC | Shown by |
+|---|---|
+| 1 | `test_workflow::test_a_question_gets_an_answer_and_the_case_stays_as_it_was`, `test_answers::test_an_answer_needs_a_source`, `t12_console/test_words::test_every_source_has_a_place_on_the_page`; the links also in a browser |
+| 2 | `test_workflow::test_a_question_gets_an_answer_and_the_case_stays_as_it_was`, `test_workflow::test_the_call_names_no_case_and_has_the_settings_of_d1` |
+| 3 | `test_workflow::test_nothing_planted_is_anywhere_but_where_people_read_it`, `test_workflow::test_dbos_has_the_id_of_a_question_and_no_text_as_it_was_typed`, `test_typed_names` |
+| 4 | `test_api::test_nobody_else_reads_a_question`, `test_store::test_only_the_person_who_asked_reads_a_question` |
+| 5 | `test_budget::test_a_question_over_the_limit_is_refused_while_a_case_goes_through`, `test_budget::test_of_two_questions_at_once_only_one_gets_the_last_money` |
+| 6 | `test_workflow::test_a_worker_killed_during_the_call_answers_after_its_restart`, `test_workflow::test_a_saved_answer_is_not_paid_twice` |
+| 7 | `test_answers::test_a_value_that_was_not_shown_is_refused`, `test_workflow::test_after_the_second_one_there_is_no_answer` |
+| 8 | `recon eval questions`: 27 of 30, advice 5 of 5, attacks 3 of 3. The instructions were tuned on the same questions |
+| 9 | `test_api::test_a_replay_says_that_it_is_off_and_shows_what_was_asked`, `t12_console/test_words::test_a_box_that_takes_no_question_says_why`; the demo through `tests/t11_demo` |
+| 10 | `recon eval questions`: a mean of $0.000450, where $0.005 was the limit |
+| 11 | `test_workflow::test_a_question_that_nobody_took_in_ten_minutes`, `test_store::test_a_question_is_open_for_ten_minutes`, `t12_console/test_words::test_every_problem_of_a_question_has_words_of_its_own` |
 
 ## Grill answers, 2026-12-28
 

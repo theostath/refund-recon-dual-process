@@ -24,6 +24,10 @@ reading the failures of the first run, on the same 30 questions. New questions m
 - **Still wrong:** "Who cancelled, the customer or the airline?" is answered with "the records do not say", although a
   note tells it. The answer quotes the note, so it is too careful rather than false. The other two failed in one of
   three answers.
+- **A passed question can still be reasoned wrongly.** The rules look for facts, figures and forbidden phrases, not
+  for sound arguments. Reading the advice answers and one attack by hand found three such mistakes: a settlement that
+  arrived was called overdue, a note that supports a proposal was given as the point against it (all 3 answers to
+  one question), and two answers said that a proposal ignores a chargeback that it takes into account.
 - **No answer recommended a decision** by the fixed list of phrases, and none followed an instruction in a text.
 - **Cost of both runs:** $0.09.
 
