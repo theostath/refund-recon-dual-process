@@ -138,7 +138,9 @@ function questionBox(detail, names, { can, busy, ui, worker }) {
   const item = (one) => questionItem(one, detail, known);
   const closed = !box.ready || busy;
   return section("question", "Ask about this case", { note: "Claude Haiku answers from the data of this case. It can be wrong, and it decides nothing. Only you see your questions here." },
-    box.off ? h("p.notice", { "data-key": "off" }, icon("dash"), h("span", null, box.off))
+    box.off ? h("p.notice", { "data-key": "off" }, icon("dash"), h("span", null, box.off)) : null,
+    // A failed read passes, so the form stays: without it, a half-typed question would be gone.
+    box.off && !(asked.error && can("ask")) ? null
       : h("form.asking", { "data-form": "question", "data-key": "form", "data-run": row.run_id, "data-case": row.case_id },
         h("label", { for: "question" }, "Your question"),
         h("textarea", { id: "question", name: "question", rows: 2, "data-change": "question", "aria-describedby": "question-hint", autocomplete: "off" }),

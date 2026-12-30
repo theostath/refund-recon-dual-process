@@ -300,8 +300,9 @@ const CHANGES = {
   },
   "ask-question": async (form) => {
     const field = form.elements.question;
+    const asked = routeKey(state.route);
     const answer = await change(paths.questions(form.dataset.run, form.dataset.case), { question: field.value }, () => null);
-    if (!answer) return;
+    if (!answer || routeKey(state.route) !== asked) return; // another case may be open by now
     field.value = ""; // only now: a refused question can be changed and sent again
     state.ui.question = "";
     draw();
