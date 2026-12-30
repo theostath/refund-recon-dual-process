@@ -20,7 +20,7 @@ from typesafe_sdk import Choice
 
 from recon import store
 from recon._providers import BadResponse, assistant_message, jev_answers
-from recon.baselines import _of_type, rules_only, train_bag_of_words
+from recon.baselines import of_type, rules_only, train_bag_of_words
 from recon.check import code_failures
 from recon.config import Limits, RunSnapshot, Thresholds
 from recon.domain import (
@@ -472,7 +472,7 @@ def _notes_only_right(
     facts = compute_facts(case)
     feasible = sorted({c.type for c in facts.candidates})
     chosen = max(feasible, key=lambda kind: likely.get(kind, 0))
-    return _of_type(facts, chosen) == truth[case.id].candidate_id
+    return of_type(facts, chosen) == truth[case.id].candidate_id
 
 
 def _baselines(

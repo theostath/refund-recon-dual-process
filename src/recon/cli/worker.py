@@ -10,7 +10,7 @@ import sqlalchemy as sa
 from recon.config import load_settings
 
 
-def _seconds(text: str) -> float:
+def delay_seconds(text: str) -> float:
     """A delay from the command line."""
     seconds = float(text)
     if not 0 <= seconds < float("inf"):
@@ -50,7 +50,7 @@ def register(subparsers: "argparse._SubParsersAction[argparse.ArgumentParser]") 
     )
     parser.add_argument(
         "--replay-delay",
-        type=_seconds,
+        type=delay_seconds,
         default=0.0,
         metavar="SECONDS",
         help="how long each recorded answer takes",

@@ -7,7 +7,6 @@ The demo starts `recon worker` as a process of its own and does everything else 
 
 import json
 import logging
-import os
 import secrets
 import signal
 import subprocess
@@ -20,8 +19,6 @@ from dataclasses import dataclass, replace
 from pathlib import Path
 from types import FrameType
 from typing import Any, Self
-
-from pydantic import SecretStr
 
 from recon import store
 from recon.config import Settings
@@ -53,21 +50,12 @@ from recon.generate import DATA_DIR, load_served
 from recon.identity import create_user
 from recon.permissions import PermissionDenied
 from recon.service import Service
+from recon.supervisor import worker_environment
 from recon.telemetry import read_status, start_telemetry
 from recon.worker import running_worker
 from recon.workflows import LEDGER_CRASH_POINT
 
 RECORDINGS = DATA_DIR.parent / "tests" / "recordings"
-
-# The settings that only a live demo takes from the person.
-LIVE_SETTINGS = (
-    "typesafe_api_key",
-    "openrouter_api_key",
-    "budget_usd",
-    "langfuse_public_key",
-    "langfuse_secret_key",
-    "langfuse_base_url",
-)
 
 _STORY = "case-f3f649a4"
 _CLEAR = "case-07e5ff12"
@@ -137,8 +125,8 @@ def run_demo(options: Options, settings: Settings) -> None:
     """
     # The report says what matters; without a handler, warnings would go to the terminal.
     logging.getLogger().addHandler(logging.NullHandler())
-    with _Interrupts() as interrupts:
-        folder = _new_folder(settings.data_dir)
+    with Interrupts() as interrupts:
+        folder = new_folder(settings.data_dir)
         demo = _Demo(options, settings.model_copy(update={"data_dir": folder}), interrupts)
         try:
             try:
@@ -149,7 +137,7 @@ def run_demo(options: Options, settings: Settings) -> None:
             demo.close()  # again, because the only Ctrl+C can come just before the first one
 
 
-def _new_folder(data_dir: Path) -> Path:
+def new_folder(data_dir: Path) -> Path:
     """A folder that nobody has used, with its whole path, as the worker runs inside it."""
     name = f"{time.strftime('%Y%m%d-%H%M%S')}-{secrets.token_hex(3)}"
     folder = data_dir.resolve() / "demo" / name
@@ -160,7 +148,7 @@ def _new_folder(data_dir: Path) -> Path:
 # Ctrl+C
 
 
-class _Interrupts:
+class Interrupts:
     """Turns the first Ctrl+C into a `KeyboardInterrupt`, and ignores the others.
 
     All that follows the first one is the end of the demo, which must not be cut off.
@@ -210,25 +198,6 @@ class _Interrupts:
 # The worker
 
 
-def _worker_environment(settings: Settings) -> dict[str, str]:
-    """Our environment, but with the demo's settings alone; keys only for live models."""
-    names = [field.upper() for field in Settings.model_fields] + ["RECON_DATA_DIR"]
-    ours = {
-        name: value
-        for name, value in os.environ.items()
-        if not any(name.upper() == one or name.upper().startswith(f"{one}__") for one in names)
-    }
-    ours |= {"RECON_DATA_DIR": str(settings.data_dir), "MODEL_MODE": settings.model_mode}
-    if settings.model_mode == "live":
-        for field in LIVE_SETTINGS:
-            value = getattr(settings, field)
-            if isinstance(value, SecretStr):
-                value = value.get_secret_value()
-            if value is not None:
-                ours[field.upper()] = str(value)
-    return ours
-
-
 class _Worker:
     """A `recon worker` that this process started."""
 
@@ -242,7 +211,7 @@ class _Worker:
             self._process = subprocess.Popen(  # noqa: S603 - our own program
                 [sys.executable, "-P", "-c", _WORKER_PROGRAM, "worker", *arguments],
                 cwd=settings.data_dir,
-                env=_worker_environment(settings),
+                env=worker_environment(settings),
                 stdin=subprocess.PIPE,
                 stdout=log,
                 stderr=log,
@@ -290,7 +259,7 @@ class _Worker:
 # The story
 
 
-def _create_accounts(service_settings: Settings) -> dict[Role, tuple[str, str]]:
+def create_accounts(service_settings: Settings) -> dict[Role, tuple[str, str]]:
     """The actor and the name of an account for each role; nobody learns the passwords."""
     engine = store.make_engine(service_settings.app_db_path)
     try:
@@ -329,7 +298,7 @@ def saved_cases() -> frozenset[str]:
 class _Demo:
     """One demo in one folder, with at most one worker at a time."""
 
-    def __init__(self, options: Options, settings: Settings, interrupts: _Interrupts) -> None:
+    def __init__(self, options: Options, settings: Settings, interrupts: Interrupts) -> None:
         """Make the databases and the accounts; no worker is started yet."""
         self._options = options
         self._settings = settings
@@ -338,7 +307,7 @@ class _Demo:
         self._service = Service(settings)
         self._telemetry = start_telemetry(settings)
         self._records = Records(settings)
-        self._accounts = _create_accounts(settings)
+        self._accounts = create_accounts(settings)
         self._operator = self._accounts["operator"][0]
         self._other_ids = _other_cases()
         self._cases = {case.id: case for case in load_served()}

@@ -18,8 +18,8 @@ class _NoAnswer(Exception):
 
 def _openrouter_nusd(settings: Settings) -> int:
     """What the key has been used for in all, as OpenRouter counts it."""
-    from recon._providers import _dollars_to_nusd, stripped_key, usable_key
-    from recon.outbox import _client
+    from recon._providers import dollars_to_nusd, stripped_key, usable_key
+    from recon.outbox import make_client
 
     if settings.model_mode != "live":
         raise _NoAnswer("OpenRouter was not asked, because MODEL_MODE is replay")
@@ -27,7 +27,7 @@ def _openrouter_nusd(settings: Settings) -> int:
     if key is None or not usable_key(key):
         raise _NoAnswer("OpenRouter was not asked, because OPENROUTER_API_KEY is not usable")
     try:
-        with _client(None) as client:
+        with make_client(None) as client:
             answer = client.get(_KEY_URL, headers={"Authorization": f"Bearer {key}"})
         body = answer.json()
     except httpx2.HTTPError as error:
@@ -35,7 +35,7 @@ def _openrouter_nusd(settings: Settings) -> int:
     except (ValueError, RecursionError):
         body = None
     data = body.get("data") if isinstance(body, dict) else None
-    usage = _dollars_to_nusd(data.get("usage")) if isinstance(data, dict) else None
+    usage = dollars_to_nusd(data.get("usage")) if isinstance(data, dict) else None
     if answer.status_code != 200 or usage is None:
         raise _NoAnswer(f"OpenRouter gave no usable answer (status {answer.status_code})")
     return usage

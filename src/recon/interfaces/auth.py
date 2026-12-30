@@ -16,6 +16,7 @@ from starlette.types import ASGIApp, Message, Receive, Scope, Send
 from recon import store, tracing
 from recon.clients import Interface, TokenRefused, authorize
 from recon.console.app import Shared
+from recon.console.body import read_body, replay
 from recon.console.errors import Answer
 from recon.console.middleware import where
 
@@ -121,7 +122,7 @@ class ClientGate:
             answer = _refusal(429, "rate", message, {"Retry-After": str(seconds)})
             await answer(scope, receive, send)
             return
-        body = await _read_body(receive)
+        body = await read_body(receive, most=MAX_BODY_BYTES)
         if body is None:
             answer = _refusal(413, "too_large", "The request is too large.")
             await answer(scope, receive, send)
@@ -133,7 +134,7 @@ class ClientGate:
             {"interface": self._interface, "client_id": client_id},
             link=callers[0] if len(callers) == 1 else "",
         ):
-            await self._app({**scope, TOKEN: token}, _replay(body, receive), send)
+            await self._app({**scope, TOKEN: token}, replay(body, receive), send)
 
     def _client(self, token: str | None) -> str:
         """The client whose token this is."""
@@ -161,31 +162,3 @@ def _refusal(
     """A refusal that a client of either protocol reads as an error of JSON-RPC."""
     error = {"code": number, "message": message, "data": {"code": code}}
     return Answer({"jsonrpc": "2.0", "id": None, "error": error}, status, headers)
-
-
-async def _read_body(receive: Receive) -> bytes | None:
-    """The whole body, or `None` as soon as it is too large, whatever length was announced."""
-    body = bytearray()
-    while True:
-        message = await receive()
-        if message["type"] == "http.disconnect":
-            raise ClientDisconnect
-        body += message.get("body", b"")
-        if len(body) > MAX_BODY_BYTES:
-            return None
-        if not message.get("more_body", False):
-            return bytes(body)
-
-
-def _replay(body: bytes, receive: Receive) -> Receive:
-    """Give a body that was read once more, and then what really comes."""
-    given = False
-
-    async def replay() -> Message:
-        nonlocal given
-        if given:
-            return await receive()
-        given = True
-        return {"type": "http.request", "body": body, "more_body": False}
-
-    return replay

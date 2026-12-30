@@ -26,10 +26,10 @@ from recon.evaluation_base import (
     CaseRun,
     EvaluationError,
     SplitName,
-    _of_split,
     judge_workflow_id,
     newest,
     of_judge,
+    of_split,
     read_case_runs,
 )
 from recon.facts import RefundCase
@@ -78,7 +78,7 @@ def read_investigated(session: Session, split: SplitName, manifest_hash: str) ->
     """The newest case-runs of an evaluation that ended, are valid and have answers of System 2."""
     attempts, events = store.attempts.c, store.guardrail_events.c
     reductions = store.reductions
-    in_evaluation = sa.select(store.runs.c.id).where(_of_split(split, manifest_hash))
+    in_evaluation = sa.select(store.runs.c.id).where(of_split(split, manifest_hash))
     answers = _by_case(
         session.execute(
             sa.select(attempts.run_id, attempts.case_id, attempts.response)

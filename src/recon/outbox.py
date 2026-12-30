@@ -65,7 +65,7 @@ def delivery(settings: Settings, environ: Mapping[str, str] = os.environ) -> Del
     return "on"
 
 
-def _client(transport: httpx2.BaseTransport | None) -> httpx2.Client:
+def make_client(transport: httpx2.BaseTransport | None) -> httpx2.Client:
     """A client that uses the operating system's certificates and follows no redirect."""
     if transport is None:
         context = truststore.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
@@ -190,7 +190,7 @@ class Sender:
         self._base_url = base_url.rstrip("/")
         self._public_key = public_key
         self._secret_key = secret_key
-        self._client = _client(transport)
+        self._client = make_client(transport)
         self._clock = clock
         self._max_bytes = max_request_bytes
         self._failures = 0
@@ -487,7 +487,7 @@ def compare_run(
     auth = (public_key.get_secret_value(), secret_key.get_secret_value())
     there: defaultdict[tuple[str, str], list[Decimal]] = defaultdict(list)
     try:
-        with _client(transport) as client:
+        with make_client(transport) as client:
             for trace_id in dict.fromkeys(span.trace_id for span in local):
                 for span_id, cost in _observed_costs(client, url, auth, trace_id, sleep):
                     there[trace_id, span_id].append(cost)

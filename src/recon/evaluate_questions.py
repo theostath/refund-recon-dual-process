@@ -33,7 +33,7 @@ from recon.evaluation_base import (
     spent,
     spent_everywhere,
 )
-from recon.evaluation_live import _alone, _ask_each, _silence_logs
+from recon.evaluation_live import alone, ask_each, silence_logs
 from recon.facts import RefundCase
 from recon.generate import DATA_DIR
 from recon.hallucinations import split_sentences
@@ -55,8 +55,8 @@ from recon.questions import (
     retry_messages,
     unusable,
 )
-from recon.worker import _stop_on_signals
-from recon.workflows import _QUESTION_TRIES
+from recon.worker import stop_on_signals
+from recon.workflows import QUESTION_TRIES
 
 FOLDER = DATA_DIR.parent / "evaluation" / "questions"
 PURPOSE = "question_eval"
@@ -226,7 +226,7 @@ class _Asked:
     def ask(self, models: ModelAccess) -> _Reply:
         """Ask as a worker does. An answer that is saved is not asked for again."""
         prompt, refusal = self.fixture.prompt, None
-        for output_try in range(_QUESTION_TRIES):
+        for output_try in range(QUESTION_TRIES):
             sent = messages(prompt) if refusal is None else retry_messages(prompt, refusal)
             call = replace(self.call, output_try=output_try)
             try:
@@ -239,7 +239,7 @@ class _Asked:
             if reason is None:
                 return _Reply(answer, output_try)
             refusal = Refusal(answered.message["content"], reason)
-        return _Reply(None, _QUESTION_TRIES)
+        return _Reply(None, QUESTION_TRIES)
 
     def ask_only(self, models: ModelAccess) -> None:
         """Ask; the answer is saved with its attempt."""
@@ -261,7 +261,7 @@ def _to_ask(questions: Questions, snapshot: RunSnapshot, repeats: int) -> list[_
                 purpose=PURPOSE,
                 settings=snapshot,
             )
-            needed = first + (_QUESTION_TRIES - 1) * (first + _REFUSED_BYTES * price)
+            needed = first + (QUESTION_TRIES - 1) * (first + _REFUSED_BYTES * price)
             found.append(_Asked(fixture, call, len(request.content), needed))
     return found
 
@@ -398,7 +398,7 @@ def run_live(
     """
     check = partial(approve, settings, repeats=repeats, max_nusd=max_nusd)
     check()
-    with _alone(evaluation_settings(settings)):
+    with alone(evaluation_settings(settings)):
         # Again, since another command may have ended just now.
         approved = check()
         stopped = bool(approved.left) and _ask(settings, approved, say)
@@ -409,15 +409,15 @@ def _ask(settings: Settings, approved: Offer, say: Callable[[str], None]) -> boo
     """Ask everything that is left. Says whether it was stopped."""
     ceiling = approved.spent_here_nusd + approved.allowance_nusd
     ours = _own_settings(settings).model_copy(update={"budget_usd": Decimal(ceiling) / DOLLAR})
-    _silence_logs()
+    silence_logs()
     stop = threading.Event()
     engine = store.make_engine(ours.app_db_path)
     try:
-        with _stop_on_signals(stop):
+        with stop_on_signals(stop):
             store.init_db(engine)
             say(f"Asking {len(approved.left)} times. Ctrl+C stops.")
             asks = [one.ask_only for one in approved.left]
-            _ask_each(ours, engine, asks, _snapshot(settings), stop)
+            ask_each(ours, engine, asks, _snapshot(settings), stop)
             return stop.is_set()
     finally:
         engine.dispose()

@@ -13,7 +13,7 @@ import sqlalchemy as sa
 import uvicorn
 
 from recon import identity, store
-from recon.cli.worker import _seconds
+from recon.cli.worker import delay_seconds
 from recon.config import Settings, load_settings
 
 _HOST = "127.0.0.1"
@@ -181,7 +181,7 @@ def register(subparsers: "argparse._SubParsersAction[argparse.ArgumentParser]") 
     )
     parser.add_argument(
         "--replay-delay",
-        type=_seconds,
+        type=delay_seconds,
         default=0.0,
         metavar="SECONDS",
         help="how long each recorded answer takes",

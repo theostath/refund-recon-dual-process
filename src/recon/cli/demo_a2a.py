@@ -8,7 +8,7 @@ from typing import TYPE_CHECKING
 
 import sqlalchemy as sa
 
-from recon.cli.demo import _INTERRUPTED, _read_settings
+from recon.cli.demo import INTERRUPTED, read_settings
 
 if TYPE_CHECKING:
     from recon.config import Settings
@@ -48,10 +48,10 @@ def _demo(args: argparse.Namespace) -> int:
 
     try:
         # Always a replay, which takes only the data folder from the environment.
-        run_demo(_read_settings(live=False), check=args.check, recordings=args.recordings)
+        run_demo(read_settings(live=False), check=args.check, recordings=args.recordings)
     except KeyboardInterrupt:
         print("recon: stopped; no worker is left", file=sys.stderr)
-        return _INTERRUPTED
+        return INTERRUPTED
     except DemoError as error:
         print(f"recon: {problem_text(str(error))}", file=sys.stderr)
     except (OSError, sa.exc.SQLAlchemyError) as error:

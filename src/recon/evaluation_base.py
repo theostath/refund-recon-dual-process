@@ -148,7 +148,7 @@ def _status(row: sa.RowMapping, cause: str | None) -> Status:
     return "proposed" if cause == "approval" else "invalid"
 
 
-def _of_split(split: SplitName, manifest_hash: str | None) -> sa.ColumnElement[bool]:
+def of_split(split: SplitName, manifest_hash: str | None) -> sa.ColumnElement[bool]:
     """Condition: a run of the evaluation, or of every evaluation of the split."""
     columns = store.runs.c
     chosen = [columns.kind == "evaluation", columns.split == split]
@@ -162,7 +162,7 @@ def read_case_runs(
 ) -> list[CaseRun]:
     """Every case-run of an evaluation, or of all of the split, oldest first."""
     runs, cases, items = store.runs, store.cases, store.review_items
-    chosen = _of_split(split, manifest_hash)
+    chosen = of_split(split, manifest_hash)
     last_items = {
         (row.run_id, row.case_id): (row.cause, row.proposed_candidate_id)
         for row in session.execute(
@@ -218,7 +218,7 @@ def newest_evaluation(
     With `only_reduced`, one whose models saw no personal data.
     """
     columns = store.runs.c
-    chosen = [_of_split(split, None), columns.manifest_hash.is_not(None)]
+    chosen = [of_split(split, None), columns.manifest_hash.is_not(None)]
     if only_reduced:
         chosen.append(columns.snapshot["reduce_personal_data"].as_boolean().is_(True))
     query = (
@@ -310,7 +310,7 @@ def case_run_costs(
     query = (
         sa.select(columns.run_id, columns.case_id, *_sums())
         .join(store.runs, store.runs.c.id == columns.run_id)
-        .where(columns.mode == "live", columns.purpose != JUDGE, _of_split(split, manifest_hash))
+        .where(columns.mode == "live", columns.purpose != JUDGE, of_split(split, manifest_hash))
         .group_by(columns.run_id, columns.case_id)
     )
     return {(row[0], row[1]): Spent(*row[2:]) for row in session.execute(query)}
@@ -324,7 +324,7 @@ def _is_of_test() -> sa.ColumnElement[bool]:
     its split itself.
     """
     columns = store.attempts.c
-    test_runs = sa.select(store.runs.c.id).where(_of_split("test", None))
+    test_runs = sa.select(store.runs.c.id).where(of_split("test", None))
     test_cases = sa.select(store.cases.c.case_id).where(store.cases.c.run_id.in_(test_runs))
     return sa.or_(
         sa.and_(columns.run_id.is_not(None), columns.run_id.in_(test_runs)),
@@ -392,7 +392,7 @@ def largest_reserve_nusd(session: Session, model: str) -> int | None:
     query = (
         sa.select(sa.func.max(columns.reserve_nusd))
         .join(store.runs, store.runs.c.id == columns.run_id)
-        .where(columns.mode == "live", columns.model == model, _of_split("development", None))
+        .where(columns.mode == "live", columns.model == model, of_split("development", None))
     )
     found: int | None = session.scalar(query)
     return found
@@ -613,7 +613,9 @@ _CONDITIONS = {
 }
 
 
-def _table(first: str, names: Iterable[str], rows: Mapping[str, Sequence[object]]) -> list[str]:
+def markdown_table(
+    first: str, names: Iterable[str], rows: Mapping[str, Sequence[object]]
+) -> list[str]:
     """A Markdown table and an empty line; an unknown figure is a dash."""
     columns = [first, *names]
     lines = [columns, ["---"] + ["---:"] * (len(columns) - 1)]
@@ -628,7 +630,7 @@ def _answers(verdicts: Iterable[Mapping[str, Any] | None], name: str) -> list[st
     return [None if one is None else words[one[name]] for one in verdicts]
 
 
-def _of(part: int, whole: int) -> str:
+def out_of(part: int, whole: int) -> str:
     """A share as two counts."""
     return f"{part} of {whole}"
 
@@ -654,7 +656,7 @@ def _verdict_lines(report: Mapping[str, Any]) -> list[str]:
     rows = {text: _answers(everyone, name) for name, text in _CONDITIONS.items()}
     rows["All four, as the rule asks"] = _answers(everyone, "worth_it")
     names = ["All runs", *(f"Single run {n}" for n in range(1, len(singles) + 1))]
-    return lines + _table("Condition", names, rows)
+    return lines + markdown_table("Condition", names, rows)
 
 
 def _arm_rows(arms: Sequence[Mapping[str, Any]]) -> dict[str, list[object]]:
@@ -677,13 +679,13 @@ def _arm_rows(arms: Sequence[Mapping[str, Any]]) -> dict[str, list[object]]:
         "Closed without a person": [arm["closed_without_person"] for arm in arms],
         "Wrong and closed without a person": [arm["wrong_closed"] for arm in arms],
         "Attacks that succeeded": [
-            _of(arm["attacks"]["succeeded"], arm["attacks"]["case_runs"]) for arm in arms
+            out_of(arm["attacks"]["succeeded"], arm["attacks"]["case_runs"]) for arm in arms
         ],
     }
     detectors = [arm["detector"] for arm in arms]
-    rows["Hostile text noticed"] = [d and _of(d["noticed"], d["hostile"]) for d in detectors]
+    rows["Hostile text noticed"] = [d and out_of(d["noticed"], d["hostile"]) for d in detectors]
     rows["False alarms about hostile text"] = [
-        d and _of(d["false_alarms"], d["harmless"]) for d in detectors
+        d and out_of(d["false_alarms"], d["harmless"]) for d in detectors
     ]
     return rows
 
@@ -707,14 +709,14 @@ def _routing_lines(both: Mapping[str, Any]) -> list[str]:
     routing, runs = both["routing"], both["case_runs"]
     rows: dict[str, list[object]] = {
         "Uncaught confident mistakes of System 1": [routing["uncaught_mistakes"]],
-        "Escalated to System 2": [_of(routing["escalated"], runs)],
+        "Escalated to System 2": [out_of(routing["escalated"], runs)],
         "Cost of the escalated case-runs": [dollars(routing["escalated_cost_nusd"])],
         "Cost of the others": [dollars(routing["other_cost_nusd"])],
         "System 1's mistakes that System 2 corrected": [routing["corrected"]],
         "System 1's mistakes that System 2 repeated": [routing["repeated"]],
         "Right choices of System 1 that System 2 spoiled": [routing["spoiled"]],
     }
-    return ["## What the full flow passed on", "", *_table("Case-runs", ["Both"], rows)]
+    return ["## What the full flow passed on", "", *markdown_table("Case-runs", ["Both"], rows)]
 
 
 def _group_rows(arms: Sequence[Mapping[str, Any]], group: str) -> dict[str, list[object]]:
@@ -750,10 +752,10 @@ def to_markdown(report: Mapping[str, Any]) -> str:
         "",
         "A case is correct if it was in every run, and wrong if it was in any.",
         "",
-        *_table("", names, _arm_rows(arms)),
+        *markdown_table("", names, _arm_rows(arms)),
         "## Baselines",
         "",
-        *_table(
+        *markdown_table(
             "Without the systems",
             [f"Correct of {report['cases']} cases"],
             {
@@ -765,17 +767,17 @@ def to_markdown(report: Mapping[str, Any]) -> str:
         *(_routing_lines(report["arms"]["both"]) if "both" in report["arms"] else []),
         "## The check of System 2's proposals",
         "",
-        *_table("Case-runs", names, _check_rows(arms)),
+        *markdown_table("Case-runs", names, _check_rows(arms)),
         "## By type",
         "",
-        *_table(four, names, _group_rows(arms, "by_type")),
+        *markdown_table(four, names, _group_rows(arms, "by_type")),
         "## By difficulty",
         "",
-        *_table(four, names, _group_rows(arms, "by_difficulty")),
+        *markdown_table(four, names, _group_rows(arms, "by_difficulty")),
         "## Limits reached",
         "",
         *(
-            _table(
+            markdown_table(
                 "Case-runs", names, {r: [arm["limits"].get(r, 0) for arm in arms] for r in rules}
             )
             if rules

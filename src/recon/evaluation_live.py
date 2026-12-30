@@ -82,10 +82,10 @@ from recon.service import Service
 from recon.telemetry import start_telemetry
 from recon.worker import (
     WorkerRunning,
-    _only_worker,
-    _stop_on_signals,
+    only_worker,
     run_worker,
     running_worker,
+    stop_on_signals,
 )
 from recon.workflows import RecordedModels
 
@@ -199,7 +199,7 @@ def offer(request: Request, settings: Settings) -> Offer:
         estimate_nusd=estimate,
         # Each call holds its reserve while it runs. One that finds no room makes its case-run
         # invalid, and then the calls before it are paid for again.
-        room_nusd=None if reserve is None else worker._CASES_AT_ONCE * reserve,
+        room_nusd=None if reserve is None else worker.CASES_AT_ONCE * reserve,
         allowance_nusd=budget_left if limit is None else min(budget_left, limit),
         budget_left_nusd=budget_left,
         spent_here_nusd=here,
@@ -284,13 +284,13 @@ def run_live(request: Request, settings: Settings, *, say: Callable[[str], None]
     approve(request, settings)
     detector = load_detector()
     ours = evaluation_settings(settings)
-    with _alone(ours):
+    with alone(ours):
         # Again, since another command may have ended just now.
         return _run(request, ours, approve(request, settings), detector, say)
 
 
 @contextmanager
-def _alone(settings: Settings) -> Iterator[None]:
+def alone(settings: Settings) -> Iterator[None]:
     """Refuse to go on beside another command or worker; `settings` have the evaluation's folder."""
     try:
         if running_worker(settings) is not None:  # before the lock below makes its file
@@ -298,7 +298,7 @@ def _alone(settings: Settings) -> Iterator[None]:
         # A second command would start the same cases. Its lock is that of a worker, in a folder
         # of its own, because the real worker takes the other one later.
         command = settings.data_dir / "command"
-        with _only_worker(settings.model_copy(update={"data_dir": command})):
+        with only_worker(settings.model_copy(update={"data_dir": command})):
             if running_worker(settings) is not None:
                 raise WorkerRunning
             yield
@@ -317,13 +317,13 @@ def _run(
     # The worker counts what is in its own database only.
     ceiling = approved.spent_here_nusd + approved.allowance_nusd
     settings = settings.model_copy(update={"budget_usd": Decimal(ceiling) / DOLLAR})
-    _silence_logs()
+    silence_logs()
 
     stop = threading.Event()
     service = Service(settings, cases=request.cases)
     engine = store.make_engine(settings.app_db_path)
     try:
-        with _stop_on_signals(stop):
+        with stop_on_signals(stop):
             _begin(request, engine)
             _start_runs(request, service, engine, approved.left, stop)
             if approved.left.baseline and not stop.is_set():
@@ -342,7 +342,7 @@ def _run(
         engine.dispose()
 
 
-def _silence_logs() -> None:
+def silence_logs() -> None:
     """Show no warnings, which can name a case. The last line and the report say what is wrong."""
     for name in (None, "dbos"):
         logging.getLogger(name).addHandler(logging.NullHandler())
@@ -439,10 +439,10 @@ def _ask_baseline(
         )
         ask_notes_only(models, call, reduced=reduce_case(case, detector))
 
-    _ask_each(settings, engine, [partial(ask, cases[i]) for i in case_ids], request.snapshot, stop)
+    ask_each(settings, engine, [partial(ask, cases[i]) for i in case_ids], request.snapshot, stop)
 
 
-def _ask_each(
+def ask_each(
     settings: Settings,
     engine: sa.Engine,
     questions: Sequence[Callable[[ModelAccess], None]],
@@ -772,7 +772,7 @@ def judge_live(
     """
     approve_judging(request, settings)
     ours = evaluation_settings(settings)
-    with _alone(ours):
+    with alone(ours):
         # Again, since another command may have ended just now.
         approved = approve_judging(request, settings)
         stopped = _judge(request, ours, approved, say)
@@ -785,7 +785,7 @@ def _judge(
     """Save the sentences of the audit, and then ask. Says whether it was stopped."""
     ceiling = approved.spent_here_nusd + approved.allowance_nusd
     settings = settings.model_copy(update={"budget_usd": Decimal(ceiling) / DOLLAR})
-    _silence_logs()
+    silence_logs()
     if approved.audit is not None and approved.audit.sentences:
         path = audit_path(settings.data_dir, approved.manifest_hash)
         if not path.exists():
@@ -794,7 +794,7 @@ def _judge(
     stop = threading.Event()
     engine = store.make_engine(settings.app_db_path)
     try:
-        with _stop_on_signals(stop):
+        with stop_on_signals(stop):
             store.init_db(engine)
             with store.write_session(engine) as session:
                 store.write_audit(
@@ -811,7 +811,7 @@ def _judge(
             if approved.left:
                 say(f"Asking Jev {len(approved.left)} times. Ctrl+C stops.")
                 asks = [question.ask for question in approved.left]
-                _ask_each(settings, engine, asks, approved.snapshot, stop)
+                ask_each(settings, engine, asks, approved.snapshot, stop)
             return stop.is_set()
     finally:
         engine.dispose()

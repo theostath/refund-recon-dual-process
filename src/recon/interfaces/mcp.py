@@ -71,7 +71,7 @@ _STATES: dict[CaseState, str] = {
     "closed_rejected": "The proposed correction was rejected, and the case was closed.",
     "cancelled": "The investigation was cancelled.",
 }
-_LIMITS: dict[LimitReached, str] = {
+LIMIT_TEXTS: dict[LimitReached, str] = {
     "active": "This client has too many investigations queued or running.",
     "waiting": "This client has too many investigations that wait for a person.",
     "daily": "This client has reached its limit of model costs for today.",
@@ -122,7 +122,7 @@ def _record_ids(case: RefundCase) -> list[str]:
     return [record.id for record in records]
 
 
-def _investigation(found: Investigation) -> Json:
+def describe(found: Investigation) -> Json:
     """An investigation, with a sentence about where it stands."""
     if found.refused is not None:
         summary = _REFUSALS[found.refused]
@@ -187,7 +187,7 @@ def _get_case(shared: Shared, token: str, *, case_id: str) -> Json:
 
 def _start_investigation(shared: Shared, token: str, *, case_id: str, request_id: str) -> Json:
     """Start a case, or give what the same request gave before."""
-    return _investigation(
+    return describe(
         shared.service.start_investigation(
             token=token, interface=_INTERFACE, case_id=case_id, request_key=request_id
         )
@@ -196,7 +196,7 @@ def _start_investigation(shared: Shared, token: str, *, case_id: str, request_id
 
 def _get_investigation(shared: Shared, token: str, *, handle: str) -> Json:
     """An investigation as it is saved now."""
-    return _investigation(
+    return describe(
         shared.service.get_investigation(token=token, interface=_INTERFACE, handle=handle)
     )
 
@@ -353,7 +353,7 @@ def _explain(name: str, error: Exception) -> Json:
             message = "This is not possible any more in the state of the investigation."
             return _problem("conflict", message, state=error.state)
         case ClientLimit():
-            return _problem("limit", _LIMITS[error.limit], limit=error.limit)
+            return _problem("limit", LIMIT_TEXTS[error.limit], limit=error.limit)
         case RequestMismatch():
             message = "This request_id was already used for another case."
             return _problem("request_mismatch", message)

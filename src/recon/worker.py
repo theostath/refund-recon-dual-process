@@ -41,7 +41,7 @@ else:
     import fcntl
 
 _EXECUTOR = "worker"  # fixed, so that the next worker takes over what this one leaves
-_CASES_AT_ONCE = 10
+CASES_AT_ONCE = 10
 _DECISIONS_AT_ONCE = 4
 _QUESTIONS_AT_ONCE = 2
 _POLL_SECONDS = 0.2
@@ -92,7 +92,7 @@ def _unlock(file: int) -> None:
 
 
 @contextmanager
-def _only_worker(settings: Settings) -> Iterator[None]:
+def only_worker(settings: Settings) -> Iterator[None]:
     """Hold the lock of the data folder, or raise `WorkerRunning` after about a second."""
     settings.data_dir.mkdir(parents=True, exist_ok=True)
     file = os.open(_lock_path(settings), os.O_RDWR | os.O_CREAT)
@@ -137,7 +137,7 @@ def running_worker(settings: Settings) -> int | None:
 
 
 @contextmanager
-def _stop_on_signals(stop: threading.Event) -> Iterator[None]:
+def stop_on_signals(stop: threading.Event) -> Iterator[None]:
     """Let Ctrl+C and a supervisor set `stop`; only the main thread can listen to signals."""
     if threading.current_thread() is not threading.main_thread():
         yield
@@ -183,11 +183,11 @@ def run_worker(
     stop = stop or threading.Event()
     if detector is None:
         # Before the lock, which tells the supervisor that the worker has started.
-        with _stop_on_signals(stop):
+        with stop_on_signals(stop):
             detector = load_detector()
         if stop.is_set():
             return
-    with _only_worker(settings), _stop_on_signals(stop):
+    with only_worker(settings), stop_on_signals(stop):
         engine = store.make_engine(settings.app_db_path)
         store.init_db(engine)
         telemetry = start_telemetry(settings)
@@ -247,7 +247,7 @@ def _launch(settings: Settings, workflows: Workflows) -> None:
     workflows.register()
     DBOS.launch()
     for queue, at_once in (
-        (CASE_QUEUE, _CASES_AT_ONCE),
+        (CASE_QUEUE, CASES_AT_ONCE),
         (DECISION_QUEUE, _DECISIONS_AT_ONCE),
         (QUESTION_QUEUE, _QUESTIONS_AT_ONCE),
     ):
