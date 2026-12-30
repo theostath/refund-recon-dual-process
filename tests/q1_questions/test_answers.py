@@ -155,6 +155,7 @@ def test_every_source_of_every_kind_exists(
         "System 2 cost $0.012.",
         "The check gave 97%.",
         "The check gave 97.1%.",
+        "The check gave 97%, and System 1 was 20% sure where 65% was needed.",
         "System 1 had a confidence of 20%, and 65% was needed.",
         "It has been waiting since 14:05.",
         # `statements` does not know these, and D-15 trusts them.
