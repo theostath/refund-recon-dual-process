@@ -1022,7 +1022,7 @@ class Workflows:
         refusal: Refusal | None,
         output_try: int,
     ) -> _Reply:
-        """Send one request and check its answer. It names no run and no case (D-20)."""
+        """Send one request and check its answer. It names no run and no case (D-13)."""
         with store.read_session(self._engine) as session:
             problem = self._cannot_go_on(session, question_id)
         if problem is not None:
