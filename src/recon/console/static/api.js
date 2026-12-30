@@ -55,6 +55,7 @@ export const paths = {
   casesOf: (run) => `/api/cases?run=${part(run)}`,
   waiting: "/api/cases?waiting=true",
   oneCase: (run, id) => `/api/runs/${part(run)}/cases/${part(id)}`,
+  questions: (run, id) => `/api/runs/${part(run)}/cases/${part(id)}/questions`,
   cancel: (run, id) => `/api/runs/${part(run)}/cases/${part(id)}/cancel`,
   decision: (item) => `/api/reviews/${part(item)}/decision`,
   audit: (limit, before) => `/api/audit?limit=${limit}${before ? `&before=${before}` : ""}`,

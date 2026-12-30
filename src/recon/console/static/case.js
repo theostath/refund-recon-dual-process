@@ -1,6 +1,7 @@
 // One case: what happened, why, and what a person can do about it.
 
 import { aboutCase } from "./about.js";
+import { boxState, examples, fits, isOld, kindText, placeOf, problemText, sourceName } from "./asking.js";
 import { bar, h, icon } from "./dom.js";
 import {
   action, actor, CALL_STATES, callName, CANCELABLE, capital, cause, CHECKS, count, DIFFERENCES, dollars, duration, exactly, finding,
@@ -77,7 +78,7 @@ function aboutSection(detail, names) {
     h("div.about-part", null, h("h2", { id: "t-about" }, "What this case is about"),
       h("ul.about-facts", null, aboutCase(refundCase).facts.map((fact, i) => h("li", { "data-key": i }, fact)))),
     h("div.about-part", null, h("h2", null, notes.length === 1 ? "What the note says" : "What the notes say"),
-      notes.length ? h("ul.plain", null, notes.map((note) => h("li", { "data-key": note.id }, quote(note.text)))) : h("p.quiet", null, "There are no notes.")),
+      notes.length ? h("ul.plain", null, notes.map((note) => h("li", { "data-key": note.id, id: `record-${note.id}` }, quote(note.text)))) : h("p.quiet", null, "There are no notes.")),
     possible.length ? h("div.about-part.about-question", null, h("h2", null, "The question: what went wrong, and does money have to move?"),
       h("ul.about-options", null, possible.map((one) => h(`li${one.id === id ? ".picked" : ""}`, { "data-key": one.id },
         h("span", null, h("strong", null, capital(finding(one))), h("span.under", null, `Then: ${describe(one, names)}`)),
@@ -113,13 +114,54 @@ function decisionBox(detail, names, can, busy) {
   );
 }
 
+/** One question of the person who looks, with its answer or the reason why there is none. */
+function questionItem(one, detail, names) {
+  const source = (id) => h("a", { href: `#${placeOf(id)}`, "data-do": "jump", "data-value": placeOf(id), "data-key": id }, sourceName(id) ?? nameOf(names, id));
+  const kind = kindText(one.kind);
+  return h("li.asked", { "data-key": one.id },
+    h("p.asked-question", null, h("span.unseen", null, "You asked: "), one.question),
+    one.state === "answered" ? h("div.asked-answer", { "data-key": "answer" },
+      kind ? h("p.tag", null, kind) : null,
+      h("p.asked-text", null, withNames(one.answer, names)),
+      one.sources.length ? h("p.asked-sources", null, h("span", null, "Based on: "), one.sources.map((id, i) => [i ? ", " : null, source(id)])) : null,
+      h("p.quiet.asked-when", null, "The case as it stood ", moment(one.case_read_at), ".",
+        isOld(one, detail.case.updated_at) ? h("strong", null, " It has changed since.") : null))
+      : one.state === "failed" ? h("p.asked-failed", { "data-key": "failed" }, icon("care"), h("span", null, h("strong", null, "No answer. "), problemText(one.problem))) : null);
+}
+
+function questionBox(detail, names, { can, busy, ui, worker }) {
+  const { asked, case: row } = detail;
+  const box = boxState(asked, { allowed: can("ask"), worker, state: row.state });
+  const known = new Map(names);
+  for (const one of detail.facts?.candidates ?? []) known.set(one.id, describe(one, names));
+  const [last, ...earlier] = [...(asked?.questions ?? [])].reverse();
+  const item = (one) => questionItem(one, detail, known);
+  const closed = !box.ready || busy;
+  return section("question", "Ask about this case", { note: "Claude Haiku answers from the data of this case. It can be wrong, and it decides nothing. Only you see your questions here." },
+    box.off ? h("p.notice", { "data-key": "off" }, icon("dash"), h("span", null, box.off))
+      : h("form.asking", { "data-form": "question", "data-key": "form", "data-run": row.run_id, "data-case": row.case_id },
+        h("label", { for: "question" }, "Your question"),
+        h("textarea", { id: "question", name: "question", rows: 2, "data-change": "question", "aria-describedby": "question-hint", autocomplete: "off" }),
+        h("p.quiet", { id: "question-hint" }, "Do not type personal data that the case does not have."),
+        h("div.examples", { "data-key": "examples" }, h("span.quiet", null, "For example:"), examples().map((text) =>
+          button(text, { "data-do": "example", "data-value": text, "data-key": text }, "chip"))),
+        h("div.buttons", { "data-key": "send" },
+          h("button.button.primary", { type: "submit", "data-action": "ask-question", disabled: closed || !fits(ui.question) }, "Ask"),
+          h("span.quiet", null, ui.question.trim() && !fits(ui.question) ? "This is too long. A question has at most 500 characters." : box.left)),
+        box.moving ? h("p.quiet", { "data-key": "moving" }, box.moving) : null),
+    h("div.asked-now", { "data-key": "now", "aria-live": "polite" },
+      box.waiting ? h("p.asked-waiting", { "data-key": "waiting" }, icon("clock"), h("span", null, box.waiting)) : null,
+      last ? h("ol.plain", null, item(last)) : null),
+    earlier.length ? h("details.asked-earlier", { "data-key": "earlier" }, h("summary", null, `Your earlier questions (${earlier.length})`), h("ol.plain", null, earlier.map(item))) : null);
+}
+
 function recordsSection(detail, names) {
   const { refund_case: refundCase, facts } = detail;
   if (!refundCase) {
     return section("records", "The records", {}, h("p.quiet", null, "This console does not have the records of this case."));
   }
   const rows = recordList(refundCase).map((record) => ({
-    "data-key": record.id,
+    "data-key": record.id, id: `record-${record.id}`,
     cells: [
       [h("span", null, record.name), h("code.under", null, record.id)],
       record.amount ?? h("span.quiet", null, "No amount"),
@@ -308,7 +350,8 @@ export function casePage({ data, summary, ui, can, busy }) {
       row.error ? h("p.notice.bad", { "data-key": "error" }, icon("care"), h("span", null, `Problem: ${row.error}`)) : null,
       aboutSection(data, names),
       decisionBox(data, names, can, busy),
-      h("dl.answers.case-answers", { "data-key": "answers" },
+      questionBox(data, names, { can, busy, ui, worker: living }),
+      h("dl.answers.case-answers", { "data-key": "answers", id: "s-status" },
         [["Was money moved?", moved(row), row.posted_cents === null ? null : "one entry in the ledger"],
           ["Amount at stake", row.amount_at_stake_cents === null ? "Not known yet" : money(row.amount_at_stake_cents), "the largest difference or correction"],
           ["What did it cost?", costs, row.attempts ? costNote(row.mode) : null],

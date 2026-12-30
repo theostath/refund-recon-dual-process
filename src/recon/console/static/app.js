@@ -1,6 +1,6 @@
 // The page: who is signed in, which page is open, what the API said last, and every action.
 
-import { api, paths } from "./api.js";
+import { api, ApiError, paths } from "./api.js";
 import { startChoice } from "./choice.js";
 import { h, icon, show } from "./dom.js";
 import { action, count, ROLES, stateOf } from "./words.js";
@@ -17,7 +17,7 @@ const $ = (id) => document.getElementById(id);
 const PAGES = { results: resultsPage, run: resultsPage, waiting: waitingPage, runs: runsPage, case: casePage, start: startPage, controls: controlsPage, audit: auditPage };
 
 const freshUi = () => ({
-  filter: "all", search: "", steps: false,
+  filter: "all", search: "", steps: false, question: "",
   start: { which: null, cases: [], find: "", model: null, effort: null },
   crash: { case_id: "", name: "", system: "" },
 });
@@ -58,7 +58,13 @@ async function read(route, person) {
     }
     case "waiting": return get(paths.waiting);
     case "runs": return get(paths.runs);
-    case "case": return get(paths.oneCase(route.run, route.id));
+    case "case": {
+      // What goes wrong with the questions is told in their box, and the case is shown all the same.
+      const asked = get(paths.questions(route.run, route.id)).catch((error) => ({ error: error.message, code: error.code }));
+      const found = { ...(await get(paths.oneCase(route.run, route.id))), asked: await asked };
+      if (found.asked.code === "signed_out") throw new ApiError("signed_out", found.asked.error);
+      return found;
+    }
     case "audit": {
       if (!can("read_audit")) return null;
       const { entries } = await get(paths.audit(AUDIT_FIRST));
@@ -200,6 +206,7 @@ function open({ person }) {
     state.ui.filter = "all";
     state.ui.search = "";
     state.ui.steps = false;
+    state.ui.question = "";
   }
   if (!state.me) return;
   draw();
@@ -291,6 +298,14 @@ const CHANGES = {
     const chosen = state.data?.facts?.candidates.find((one) => one.id === id);
     return change(paths.decision(form.dataset.item), { kind: "replace", candidate_id: id }, () => `Your choice was taken: ${chosen ? action(chosen) : "another correction"}. The worker now carries it out.`);
   },
+  "ask-question": async (form) => {
+    const field = form.elements.question;
+    const answer = await change(paths.questions(form.dataset.run, form.dataset.case), { question: field.value }, () => null);
+    if (!answer) return;
+    field.value = ""; // only now: a refused question can be changed and sent again
+    state.ui.question = "";
+    draw();
+  },
   "cancel-case": async (node) => {
     if (await sure("Cancel this case?", "The work on it stops for good in this run, and nothing is corrected.", "Cancel the case")) {
       await change(paths.cancel(node.dataset.run, node.dataset.case), {}, () => "The case is cancelled.");
@@ -326,6 +341,13 @@ const LOCAL = {
   steps: () => { state.ui.steps = !state.ui.steps; draw(); },
   "close-error": clearError,
   "close-done": clearDone,
+  example: (node) => {
+    const field = $("question");
+    field.value = node.dataset.value;
+    state.ui.question = field.value;
+    draw();
+    field.focus();
+  },
   skip: () => $("main").focus(),
   jump: (node) => $(node.dataset.value)?.scrollIntoView({ block: "start" }),
   "audit-less": () => { state.data = { entries: state.data.entries.slice(0, AUDIT_FIRST), more: true }; draw(); },
@@ -350,6 +372,7 @@ function clearSearch() {
 
 const TYPED = {
   search: (node) => { state.ui.search = node.value; },
+  question: (node) => { state.ui.question = node.value; },
   start: (node) => {
     const form = state.ui.start;
     if (node.type === "checkbox") form.cases = node.checked ? [...form.cases, node.value] : form.cases.filter((id) => id !== node.value);
@@ -392,6 +415,7 @@ document.addEventListener("submit", async (event) => {
   } else if (form.dataset.form === "start") CHANGES["start-run"]();
   else if (form.dataset.form === "crash") CHANGES["arm-crash-point"]();
   else if (form.dataset.form === "replace") CHANGES.replace(form);
+  else if (form.dataset.form === "question") CHANGES["ask-question"](form);
 });
 
 document.addEventListener("input", (event) => {
@@ -399,6 +423,14 @@ document.addEventListener("input", (event) => {
   if (!kind) return;
   TYPED[kind](event.target);
   draw();
+});
+
+// Enter sends a question, and Shift and Enter begin a new line.
+document.addEventListener("keydown", (event) => {
+  if (event.target.id !== "question" || event.key !== "Enter" || event.shiftKey || event.isComposing) return;
+  event.preventDefault();
+  const send = event.target.form.querySelector("[type=submit]");
+  if (!send.disabled) event.target.form.requestSubmit(send);
 });
 
 $("ask-yes").addEventListener("click", () => $("ask").close("yes"));
