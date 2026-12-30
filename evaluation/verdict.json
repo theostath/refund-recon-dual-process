@@ -1,0 +1,12 @@
+{
+  "worth_it": false,
+  "near_system2": true,
+  "cheap_enough": false,
+  "ahead_of_system1": false,
+  "no_more_wrong": true,
+  "cases": 50,
+  "repeats": 3,
+  "model": "anthropic/claude-haiku-5.5",
+  "effort": "low",
+  "manifest_hash": "6c8075fb3dc2f4de6296a9b845303561a5948ebddbb21983f6cae4373286bc44"
+}
