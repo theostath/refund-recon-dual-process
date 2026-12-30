@@ -10,6 +10,7 @@ from recon.domain import Facts, Role, Scope
 
 Action = Literal[
     "view",
+    "ask",
     "start_run",
     "open_book",
     "cancel_case",
@@ -31,6 +32,7 @@ _ADMIN: frozenset[str] = frozenset({"admin"})
 
 _ALLOWED: dict[str, frozenset[str]] = {
     "view": _ROLES,
+    "ask": _ROLES,
     "start_run": _OPERATOR,
     "open_book": _OPERATOR,
     "cancel_case": _OPERATOR,

@@ -48,9 +48,10 @@ from recon._providers import (
 )
 from recon._providers import ToolCall as ToolCall
 from recon.config import RunSnapshot
+from recon.domain import QUESTION
 
 CrashPoint = Literal["mid_model_call", "after_response_before_save"]
-LimitName = Literal["budget", "case", "client_day"]
+LimitName = Literal["budget", "case", "client_day", "questions"]
 OutputReason = Literal["cut_off", "schema"]
 Outcome = Literal["answered", "timeout", "http_error", "broken_answer", "no_answer"]
 
@@ -187,6 +188,10 @@ class InvalidCall(ModelError):
     """The call cannot be made as asked."""
 
 
+class RequestTooLarge(InvalidCall):
+    """The request is over `MAX_REQUEST_BYTES`."""
+
+
 # Calls and answers
 
 
@@ -300,7 +305,9 @@ def _with_cache_marker(messages: Sequence[dict[str, Any]]) -> list[dict[str, Any
 def _within_size(content: bytes) -> bytes:
     """Refuse a body above the size at which some prices rise."""
     if len(content) > MAX_REQUEST_BYTES:
-        raise InvalidCall(f"the request is {len(content)} bytes; the most is {MAX_REQUEST_BYTES}")
+        raise RequestTooLarge(
+            f"the request is {len(content)} bytes; the most is {MAX_REQUEST_BYTES}"
+        )
     return content
 
 
@@ -343,6 +350,7 @@ class ModelAccess:
         typesafe_api_key: SecretStr | None = None,
         openrouter_api_key: SecretStr | None = None,
         client_daily_nusd: int = 250_000_000,
+        questions_nusd: int = 500_000_000,
         recordings: Path | None = None,
         record: bool = False,
         replay_delay_seconds: float = 0,
@@ -358,6 +366,7 @@ class ModelAccess:
         self._engine = engine
         self._budget = budget
         self._client_daily_nusd = client_daily_nusd
+        self._questions_nusd = questions_nusd
         self._recordings = recordings
         self._record = record
         self._replay_delay_seconds = replay_delay_seconds
@@ -403,6 +412,11 @@ class ModelAccess:
     def close(self) -> None:
         """Release the network connections. The engine stays open."""
         self._http.close()
+
+    @property
+    def can_ask_system2(self) -> bool:
+        """Whether there is a usable key for System 2."""
+        return self._openrouter is not None
 
     def ask_system1(
         self,
@@ -665,6 +679,9 @@ class ModelAccess:
                 limits: list[tuple[LimitName, int, list[sa.ColumnElement[bool]]]] = [
                     ("budget", budget, [])
                 ]
+                if call.purpose == QUESTION:
+                    about_cases = [columns.purpose == QUESTION]
+                    limits.append(("questions", self._questions_nusd, about_cases))
                 if call.run_id is not None and call.case_id is not None:
                     same_case = [columns.run_id == call.run_id, columns.case_id == call.case_id]
                     limits.append(("case", call.settings.system2.case_cost_nusd, same_case))
@@ -755,7 +772,8 @@ class ModelAccess:
             usage = Usage(usage.input_tokens, usage.output_tokens, 0)
         self._finish(attempt_id, usage, {"status": "failed", "error": text})
         error = ProviderError(f"{provider} failed: {text}", provider, status)
-        if error.retryable and call.settings.mode == "live":
+        # A person's question must not stop the investigations.
+        if error.retryable and call.settings.mode == "live" and call.purpose != QUESTION:
             limits = call.settings.limits
             with self._lock:
                 self._failures[provider] = self._failures.get(provider, 0) + 1

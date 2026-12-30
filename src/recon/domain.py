@@ -52,6 +52,8 @@ FINAL_STATES: frozenset[str] = (
 )
 NO_ACTION_TYPES: frozenset[str] = frozenset({"settlement_pending", "fee_retained_correctly"})
 
+QUESTION = "question"  # the purpose of a call that answers a person, and what its ID begins with
+
 Probability = Annotated[float, Field(ge=0, le=1, allow_inf_nan=False)]
 Weight = Annotated[float, Field(allow_inf_nan=False)]
 Amount = Annotated[StrictInt, Field(ge=0)]
@@ -205,6 +207,11 @@ def case_workflow_id(run_id: str, case_id: str) -> str:
 def decision_workflow_id(review_item_id: str) -> str:
     """Workflow ID of the decision on a review item."""
     return f"decision:{review_item_id}"
+
+
+def question_workflow_id(question_id: str) -> str:
+    """Workflow ID of a question about a case, which is also that of its calls."""
+    return f"{QUESTION}:{question_id}"
 
 
 def outside_run_id(interface: str, client_id: str, request_key: str) -> str:

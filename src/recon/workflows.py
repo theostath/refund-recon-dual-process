@@ -1,8 +1,9 @@
-"""What happens to a case and to a decision, as two DBOS workflows (contract sections 3 and 4).
+"""What happens to a case, a decision and a question, as DBOS workflows (contract sections 3 and 4).
 
 A workflow only follows the results of its steps. Each step that changes a case is one datasource
 transaction: the change, its rows and the step's checkpoint are committed together or not at all.
-`tests/t10_workflows/INTERFACE.md` gives the exact behaviour.
+`tests/t10_workflows/INTERFACE.md` gives the exact behaviour. A question changes nothing but its own
+row, as `tests/q1_questions/INTERFACE.md` says.
 """
 
 import logging
@@ -10,7 +11,7 @@ import os
 import pickle
 import threading
 import time
-from collections.abc import Callable, Iterator, Mapping, Sequence
+from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 from contextlib import contextmanager, suppress
 from dataclasses import dataclass
 from functools import partial
@@ -27,6 +28,7 @@ from typesafe_sdk import Choice, Noul
 from recon import store, tracing
 from recon.config import RunSnapshot, Settings
 from recon.domain import (
+    QUESTION,
     CheckResult,
     Facts,
     Handoff,
@@ -35,16 +37,20 @@ from recon.domain import (
     S1Result,
     case_workflow_id,
     decision_workflow_id,
+    question_workflow_id,
 )
 from recon.facts import RefundCase, compute_facts
 from recon.guardrails import GuardrailEvent, check_input
 from recon.identity import clock_ms
 from recon.models import (
     Call,
+    InvalidOutput,
+    LimitExceeded,
     ModelAccess,
     ModelError,
     ProviderError,
     ProviderPaused,
+    RequestTooLarge,
     System1Answer,
     System2Answer,
     UnknownRequest,
@@ -52,6 +58,17 @@ from recon.models import (
 from recon.outbox import withhold
 from recon.permissions import PermissionDenied, require_decision
 from recon.privacy import Detector, DetectorFailed, Reduced, reduce_case
+from recon.questions import (
+    QuestionAnswer,
+    QuestionPrompt,
+    Refusal,
+    answer_problem,
+    messages,
+    question_settings,
+    read_prompt,
+    retry_messages,
+    unusable,
+)
 from recon.router import may_close, route
 from recon.system1 import assess
 from recon.system2 import Conversation, Outcome, advance, failed, next_step, perform, start
@@ -61,8 +78,10 @@ APPLICATION = "refund-recon"
 APPLICATION_VERSION = "1"  # fixed, so that a new release takes over unfinished work
 CASE_QUEUE = "cases"
 DECISION_QUEUE = "decisions"
+QUESTION_QUEUE = "questions"
 CASE_WORKFLOW = "investigate_case"
 DECISION_WORKFLOW = "carry_out_decision"
+QUESTION_WORKFLOW = "answer_question"
 
 WORKER = "system:worker"
 LEDGER_CRASH_POINT = "after_ledger_commit_before_checkpoint"
@@ -78,6 +97,7 @@ Arm = Literal["system1", "system2", "both"]
 _NOT_REDUCED = (
     "this run was started without the reduction of personal data, so no model may see the case"
 )
+_QUESTION_TRIES = 2  # answers that code may refuse, and also provider attempts for each
 _PAUSE_MARGIN_SECONDS = 0.1  # so that a pause is over when it has been waited out
 
 _log = logging.getLogger(__name__)
@@ -92,7 +112,7 @@ def dbos_url(settings: Settings) -> str:
 
 
 class WorkQueue:
-    """Queues saved starts and decisions in DBOS; may be used from several threads."""
+    """Queues saved starts, decisions and questions in DBOS; may be used from several threads."""
 
     def __init__(self, settings: Settings, engine: sa.Engine) -> None:
         """Connect to nothing yet: DBOS may have no tables."""
@@ -110,18 +130,23 @@ class WorkQueue:
             client.destroy()
 
     def submit_forgotten(self) -> None:
-        """Queue every saved start and decision that is not marked as queued."""
+        """Queue every saved start, decision and question that is not marked as queued."""
         try:
             with store.read_session(self._engine) as session:
                 starts = store.starts_without_workflow(session)
                 decisions = store.decisions_without_workflow(session)
+                questions = store.questions_without_workflow(session)
         except sa.exc.SQLAlchemyError as error:
             _log.warning("could not look for saved work (%s)", type(error).__name__)
             return
-        self.submit(starts=starts, decisions=decisions)
+        self.submit(starts=starts, decisions=decisions, questions=questions)
 
     def submit(
-        self, *, starts: Sequence[tuple[str, str]] = (), decisions: Sequence[str] = ()
+        self,
+        *,
+        starts: Sequence[tuple[str, str]] = (),
+        decisions: Sequence[str] = (),
+        questions: Iterable[str] = (),
     ) -> None:
         """Queue saved work and mark it.
 
@@ -151,12 +176,25 @@ class WorkQueue:
                     client, DECISION_QUEUE, DECISION_WORKFLOW, decision_workflow_id(item), item
                 )
             ]
-            if queued_starts or queued_decisions:
+            queued_questions = [
+                question_id
+                for question_id in questions
+                if self._enqueue(
+                    client,
+                    QUESTION_QUEUE,
+                    QUESTION_WORKFLOW,
+                    question_workflow_id(question_id),
+                    question_id,
+                )
+            ]
+            if queued_starts or queued_decisions or queued_questions:
                 with store.write_session(self._engine) as session:
                     for run_id, case_id in queued_starts:
                         store.mark_start_queued(session, run_id=run_id, case_id=case_id)
                     for item in queued_decisions:
                         store.mark_decision_queued(session, review_item_id=item)
+                    for question_id in queued_questions:
+                        store.mark_question_queued(session, question_id=question_id)
         except Exception as error:
             _log.warning("saved work was not queued yet (%s)", type(error).__name__)
 
@@ -219,8 +257,9 @@ def stop_old_work(engine: sa.Engine, telemetry: sa.Engine, work: WorkQueue) -> N
     with store.read_session(engine) as session:
         shown = store.runs_to_show(session)
         evaluations = store.reduced_evaluations(session)
+        questions = store.questions_to_show(session)
         old = [start for start in store.open_cases(session) if start[0] not in shown]
-    withhold(telemetry, runs=shown, evaluations=evaluations)
+    withhold(telemetry, runs=shown, evaluations=evaluations, questions=questions)
     work.cancel(old)  # first, so that a crash here leaves the cases open for the next start
     for run_id, case_id in old:
         with store.write_session(engine) as session:
@@ -308,6 +347,7 @@ class RecordedModels(ModelAccess):
             budget=lambda: settings.budget_nusd,
             typesafe_api_key=settings.typesafe_api_key,
             openrouter_api_key=settings.openrouter_api_key,
+            questions_nusd=settings.questions.budget_nusd,
             recordings=recordings,
             record=record,
             replay_delay_seconds=replay_delay_seconds,
@@ -443,6 +483,16 @@ class _CarriedOut:
     agreed: bool | None
 
 
+@dataclass(frozen=True)
+class _Reply:
+    """What one request about a question led to: one of the first three."""
+
+    answer: QuestionAnswer | None = None
+    refusal: Refusal | None = None
+    problem: store.QuestionProblem | None = None
+    again: bool = False  # whether the same request may work
+
+
 def _trace_id(traceparent: str) -> str:
     """The trace ID in a W3C `traceparent`."""
     return traceparent.split("-")[1]
@@ -468,6 +518,18 @@ def _portable_errors() -> Iterator[None]:
         raise
 
 
+@contextmanager
+def _quoting_nothing() -> Iterator[None]:
+    """Replace every error by its type: DBOS saves errors, and one can quote a name."""
+    problem: str | None = None
+    try:
+        yield
+    except Exception as error:
+        problem = type(error).__name__
+    if problem is not None:  # raised out here, so that the error has no context
+        raise StepError(f"a step of a question failed ({problem})")
+
+
 def _after_commit(session: Session, action: Callable[[], object]) -> None:
     """Do something once the session's transaction is committed, and not if it is rolled back."""
     sa.event.listen(session, "after_commit", lambda _session: action(), once=True)
@@ -477,7 +539,7 @@ def _after_commit(session: Session, action: Callable[[], object]) -> None:
 
 
 class Workflows:
-    """The two workflows, with what their steps need. One serves a whole worker."""
+    """The workflows, with what their steps need. One serves a whole worker."""
 
     def __init__(
         self,
@@ -489,6 +551,7 @@ class Workflows:
         cases: Sequence[RefundCase],
         detector: Detector,
         retry_seconds: float,
+        settings: Settings | None = None,
     ) -> None:
         """Keep the parts; `register` makes them known to DBOS."""
         self._engine = engine
@@ -498,6 +561,7 @@ class Workflows:
         self._cases = {case.id: case for case in cases}
         self._detector = detector
         self._retry_seconds = retry_seconds
+        self._settings = settings or Settings()  # for questions; a case has those of its run
         self._stopping = False
         self._running = 0
         self._changed = threading.Condition()
@@ -514,6 +578,11 @@ class Workflows:
         def carry_out_decision(review_item_id: str) -> None:
             with self._counted():
                 self._carry_out_decision(review_item_id)
+
+        @DBOS.workflow(name=QUESTION_WORKFLOW, max_recovery_attempts=None)
+        def answer_question(question_id: str) -> None:
+            with self._counted():
+                self._answer_question(question_id)
 
     def stop(self, seconds: float) -> bool:
         """End every workflow at its next step; says whether all ended within that time."""
@@ -850,6 +919,154 @@ class Workflows:
             return
         if done.agreed is not None:
             self._score(done.traceparent, "person_agreed", done.agreed, done.repeat)
+
+    # A question about a case
+
+    def _answer_question(self, question_id: str) -> None:
+        """Take a question from `queued` to an answer or to the reason why there is none."""
+        try:
+            prompt = self._transaction(
+                "prepare_question", partial(self._prepare, question_id=question_id)
+            )
+            if prompt is None:
+                return
+            reply = self._ask_until_good(question_id, prompt)
+            save = partial(self._save_reply, question_id=question_id, reply=reply)
+            self._transaction("save_answer", save)
+        except Exception as error:
+            self._go_on()  # what fails while the worker stops says nothing about the question
+            _log.warning("%s: %s", question_workflow_id(question_id), type(error).__name__)
+            give_up = partial(
+                self._save_reply, question_id=question_id, reply=_Reply(problem="internal")
+            )
+            self._transaction("give_up", give_up)
+
+    def _prepare(self, session: Session, *, question_id: str) -> QuestionPrompt | None:
+        """The prompt about the case as it is now; `None` if the question has ended or ends here.
+
+        DBOS saves the prompt, so it must not have the names that the placeholders stand for.
+        """
+        with _quoting_nothing():
+            asked = store.load_waiting_question(session, question_id=question_id)
+            if asked is None:
+                return None
+            problem = self._cannot_ask(session, question_id, asked)
+            if problem is None:
+                try:
+                    prompt, names = read_prompt(
+                        session,
+                        asked,
+                        self._cases[asked.case_id],
+                        snapshot=store.load_snapshot(session, run_id=asked.run_id),
+                        detector=self._detector,
+                    )
+                except DetectorFailed:
+                    problem = "detector"
+                else:
+                    store.save_question_names(session, question_id=question_id, names=names)
+                    return prompt
+            store.save_failure(session, question_id=question_id, problem=problem)
+        return None
+
+    def _cannot_ask(
+        self, session: Session, question_id: str, asked: store.WaitingQuestion
+    ) -> store.QuestionProblem | None:
+        """Why no model may or can be asked, before any text is looked at."""
+        ended = self._cannot_go_on(session, question_id)
+        if ended in ("expired", "replay"):
+            return ended
+        if not store.runs_to_show(session, run_id=asked.run_id):
+            return "not_shown_to_models"
+        case = self._cases.get(asked.case_id)
+        if case is None:
+            return "unknown_case"
+        limits = store.load_snapshot(session, run_id=asked.run_id).limits
+        if check_input(case, limits=limits).cause is not None:
+            return "input_limit"
+        return ended
+
+    def _cannot_go_on(
+        self, session: Session, question_id: str
+    ) -> Literal["expired", "replay", "no_key"] | None:
+        """Why this worker cannot ask now, which can change between two steps."""
+        limits = self._settings.questions
+        if not store.question_is_open(session, question_id=question_id, limits=limits):
+            return "expired"
+        if self._settings.model_mode == "replay":
+            return "replay"
+        return None if self._models.can_ask_system2 else "no_key"
+
+    def _ask_until_good(self, question_id: str, prompt: QuestionPrompt) -> _Reply:
+        """Ask, and once more if code refuses the answer. Each request has a checkpoint."""
+        refusal: Refusal | None = None
+        for output_try in range(_QUESTION_TRIES):
+            ask = partial(
+                self._ask_once, question_id, prompt, refusal=refusal, output_try=output_try
+            )
+            reply = self._step("ask_question", ask)
+            for _ in range(1, _QUESTION_TRIES):
+                if not reply.again:
+                    break
+                DBOS.sleep(self._retry_seconds)
+                reply = self._step("ask_question", ask)
+            if reply.refusal is None:
+                return reply
+            refusal = reply.refusal
+        return _Reply(problem="no_reliable_answer")
+
+    def _ask_once(
+        self,
+        question_id: str,
+        prompt: QuestionPrompt,
+        *,
+        refusal: Refusal | None,
+        output_try: int,
+    ) -> _Reply:
+        """Send one request and check its answer. It names no run and no case (D-20)."""
+        with store.read_session(self._engine) as session:
+            problem = self._cannot_go_on(session, question_id)
+        if problem is not None:
+            return _Reply(problem=problem)
+        call = Call(
+            workflow_id=question_workflow_id(question_id),
+            purpose=QUESTION,
+            settings=question_settings(self._settings.snapshot()),
+            output_try=output_try,
+        )
+        sent = messages(prompt) if refusal is None else retry_messages(prompt, refusal)
+        try:
+            answered = self._models.ask_system2(call, messages=sent, output_schema=QuestionAnswer)
+        except InvalidOutput as error:
+            return _Reply(refusal=unusable(error.reason, error.message))
+        except RequestTooLarge:
+            return _Reply(problem="too_large")
+        except LimitExceeded:
+            return _Reply(problem="budget")
+        except ProviderPaused:
+            return _Reply(problem="provider")
+        except ProviderError as error:
+            return _Reply(problem="provider", again=error.retryable)
+        answer = cast(QuestionAnswer, answered.output)
+        reason = answer_problem(answer, prompt)
+        if reason is None:
+            return _Reply(answer=answer)
+        return _Reply(refusal=Refusal(answered.message["content"], reason))
+
+    def _save_reply(self, session: Session, *, question_id: str, reply: _Reply) -> None:
+        """End the question with its answer or its problem."""
+        with _quoting_nothing():
+            if reply.answer is None:
+                problem = reply.problem or "internal"
+                store.save_failure(session, question_id=question_id, problem=problem)
+                return
+            store.save_answer(
+                session,
+                question_id=question_id,
+                kind=reply.answer.kind,
+                answer=reply.answer.text,
+                sources=reply.answer.sources,
+                limits=self._settings.questions,
+            )
 
 
 # Transactions on a case

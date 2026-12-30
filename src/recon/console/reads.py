@@ -398,6 +398,30 @@ def read_case(
     }
 
 
+def read_questions(
+    session: Session, *, actor: str, run_id: str, case_id: str, settings: Settings
+) -> Json:
+    """A person's own questions about a case, and how many more there can be."""
+    require(session, actor=actor, action="view")
+    cases = store.cases.c
+    is_there = sa.exists().where(cases.run_id == run_id, cases.case_id == case_id)
+    if not session.scalar(sa.select(is_there)):
+        raise store.NotFound(f"no case {case_id} in run {run_id}")
+    limits = settings.questions
+    left = store.questions_left(
+        session, run_id=run_id, case_id=case_id, asked_by=actor, limits=limits
+    )
+    asked = store.read_questions(
+        session, run_id=run_id, case_id=case_id, asked_by=actor, limits=limits
+    )
+    return {
+        "off_reason": "replay" if settings.model_mode == "replay" else None,
+        "left_case": left.case,
+        "left_today": left.day,
+        "questions": [asdict(question) for question in asked],
+    }
+
+
 def _attempts(session: Session, run_id: str, case_id: str) -> list[Json]:
     """The attempts of a case, oldest first, without the saved responses."""
     columns = store.attempts.c

@@ -25,6 +25,7 @@ from sqlalchemy.orm import Session
 
 from recon import store
 from recon.config import RunSnapshot, Settings
+from recon.domain import QUESTION
 from recon.generate import DATA_DIR
 from recon.workflows import Arm
 
@@ -59,7 +60,15 @@ _PROMPTS = ("check.py", "guardrails.py", "system1.py", "system2.py")
 # Changes nothing about a proposal or how it is counted. A new file is frozen until it is named.
 _NOT_FROZEN_FOLDERS = frozenset({"cli", "console", "interfaces"})
 _NOT_FROZEN = frozenset(
-    {"audit.py", "clients.py", "evaluation_quality.py", "outbox.py", "supervisor.py"}
+    {
+        "audit.py",
+        "clients.py",
+        "evaluate_questions.py",
+        "evaluation_quality.py",
+        "outbox.py",
+        "questions.py",
+        "supervisor.py",
+    }
 )
 
 
@@ -325,14 +334,18 @@ def _is_of_test() -> sa.ColumnElement[bool]:
 
 
 def spent_everywhere(data_dir: Path) -> tuple[Spent, int]:
-    """What every application database under the folder has spent, and on the test split alone."""
-    total, on_test = Spent(), 0
+    """What every application database under the folder has spent, and what of it is apart.
+
+    The maximum of development leaves that out: the test split and what people have asked.
+    """
+    total, apart = Spent(), 0
+    asked = store.attempts.c.purpose == QUESTION
     for path in sorted(data_dir.rglob("application.sqlite")):
         with reading(path) as session:
             if session is not None:
                 total += spent(session)
-                on_test += spent(session, _is_of_test()).nusd
-    return total, on_test
+                apart += spent(session, sa.or_(_is_of_test(), asked)).nusd
+    return total, apart
 
 
 def estimate_nusd(

@@ -61,6 +61,15 @@ class RequestMismatch(Exception):
     """A request key was used again for another case."""
 
 
+class QuestionsOff(Exception):
+    """Nobody can ask about a case here; `reason` says why."""
+
+    def __init__(self, reason: Literal["replay"]) -> None:
+        """Keep the reason."""
+        super().__init__(f"questions are off: {reason}")
+        self.reason = reason
+
+
 @dataclass(frozen=True)
 class Attempt:
     """One attempt at a model call."""
@@ -217,6 +226,27 @@ class Service:
         with store.write_session(self._engine) as session:
             require(session, actor=actor, action="cancel_case")
             store.cancel_case(session, run_id=run_id, case_id=case_id, actor=actor)
+
+    def ask_question(self, *, actor: str, run_id: str, case_id: str, question: str) -> str:
+        """Save a person's question about a case and give its ID; the worker answers it."""
+        limits = self._settings.questions
+        text = question.strip()
+        if not 1 <= len(text) <= limits.max_chars:
+            raise ValueError(f"a question has 1 to {limits.max_chars} characters")
+        with store.write_session(self._engine) as session:
+            require(session, actor=actor, action="ask")
+            if self._settings.model_mode == "replay":
+                raise QuestionsOff("replay")
+            question_id = store.save_question(
+                session,
+                run_id=run_id,
+                case_id=case_id,
+                asked_by=actor,
+                question=text,
+                limits=limits,
+            )
+        self._work.submit(questions=[question_id])
+        return question_id
 
     def open_book(self, *, actor: str) -> int:
         """Open a new book, which becomes the current one."""

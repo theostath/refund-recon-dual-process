@@ -27,6 +27,7 @@ from recon.workflows import (
     APPLICATION_VERSION,
     CASE_QUEUE,
     DECISION_QUEUE,
+    QUESTION_QUEUE,
     RecordedModels,
     Workflows,
     WorkQueue,
@@ -42,6 +43,7 @@ else:
 _EXECUTOR = "worker"  # fixed, so that the next worker takes over what this one leaves
 _CASES_AT_ONCE = 10
 _DECISIONS_AT_ONCE = 4
+_QUESTIONS_AT_ONCE = 2
 _POLL_SECONDS = 0.2
 
 _LOCK_SECONDS = 1.0
@@ -214,6 +216,7 @@ def run_worker(
             cases=load_served() if cases is None else cases,
             detector=detector,
             retry_seconds=retry_seconds,
+            settings=settings,
         )
         try:
             with _sending(sender, send_seconds, stop):
@@ -243,7 +246,11 @@ def _launch(settings: Settings, workflows: Workflows) -> None:
     DBOS(config=config)
     workflows.register()
     DBOS.launch()
-    for queue, at_once in ((CASE_QUEUE, _CASES_AT_ONCE), (DECISION_QUEUE, _DECISIONS_AT_ONCE)):
+    for queue, at_once in (
+        (CASE_QUEUE, _CASES_AT_ONCE),
+        (DECISION_QUEUE, _DECISIONS_AT_ONCE),
+        (QUESTION_QUEUE, _QUESTIONS_AT_ONCE),
+    ):
         DBOS.register_queue(queue, worker_concurrency=at_once, polling_interval_sec=_POLL_SECONDS)
 
 
