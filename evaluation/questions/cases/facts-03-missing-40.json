@@ -1,0 +1,279 @@
+{
+  "id": "facts-03-missing-40",
+  "group": "facts",
+  "case_id": "case-ca7e9f80",
+  "question": "Which records show the missing €40?",
+  "input": {
+    "case": {
+      "id": "case-ca7e9f80",
+      "as_of": "2026-04-01",
+      "booking": {
+        "id": "booking-f541f93a",
+        "reference_text": "",
+        "cancelled_on": "2026-02-19"
+      },
+      "payment": {
+        "id": "payment-e203f186",
+        "reference_text": "Card charged in one go.",
+        "amount_cents": 39020,
+        "paid_on": "2025-10-26"
+      },
+      "fare_rules": {
+        "id": "fare-29f72873",
+        "reference_text": "",
+        "cancellation_fee_cents": 4000
+      },
+      "refunds": [
+        {
+          "id": "refund-1eab9685",
+          "reference_text": "",
+          "amount_cents": 35020,
+          "refunded_on": "2026-02-26"
+        }
+      ],
+      "settlement": {
+        "id": "settlement-ac749706",
+        "reference_text": "",
+        "expected_cents": 39020,
+        "settled_cents": 39020,
+        "settled_on": "2026-03-16",
+        "due_on": "2026-04-03"
+      },
+      "chargebacks": [],
+      "linked_bookings": [],
+      "notes": [
+        {
+          "id": "note-7990117a",
+          "text": "Call w/ PERSON_1, 10 min. The airline cancelled the evening before and texted her, no alternative offered that week. She had not asked to change anything."
+        },
+        {
+          "id": "note-3dfc5d67",
+          "text": "Airline acct desk (PERSON_2): for this route they return money in two transfers, the second about three weeks after the first."
+        }
+      ]
+    },
+    "trusted": {
+      "case_id": "case-ca7e9f80",
+      "run_id": "3f9ff2a90ef34c48602babb5356cd7e9",
+      "as_of": "2026-04-01",
+      "records": {
+        "as_of": "2026-04-01",
+        "booking": {
+          "id": "booking-f541f93a",
+          "cancelled_on": "2026-02-19"
+        },
+        "payment": {
+          "id": "payment-e203f186",
+          "amount": "€390.20",
+          "paid_on": "2025-10-26"
+        },
+        "fare_rules": {
+          "id": "fare-29f72873",
+          "cancellation_fee": "€40.00"
+        },
+        "refunds": [
+          {
+            "id": "refund-1eab9685",
+            "position": 1,
+            "amount": "€350.20",
+            "refunded_on": "2026-02-26"
+          }
+        ],
+        "settlement": {
+          "id": "settlement-ac749706",
+          "expected": "€390.20",
+          "settled": "€390.20",
+          "settled_on": "2026-03-16",
+          "due_on": "2026-04-03"
+        },
+        "chargebacks": [],
+        "linked_bookings": []
+      },
+      "facts": {
+        "differences": {
+          "refund_minus_payment": "-€40.00",
+          "refund_minus_due_after_fee": "€0.00",
+          "charged_back": "€0.00",
+          "settled_minus_expected": "€0.00",
+          "refund_minus_expected_settlement": "-€40.00"
+        },
+        "day_counts": {
+          "cancellation_to_first_refund": 7,
+          "cancellation_to_settlement": 25,
+          "as_of_to_settlement_due": 2
+        }
+      },
+      "candidates": [
+        {
+          "id": "c-24912b8381a3",
+          "type": "fee_retained_correctly",
+          "meaning": "The customer was refunded the payment less the cancellation fee, and keeping the fee was right because the customer cancelled the booking, not the airline. No action is taken.",
+          "amount": "€0.00",
+          "counterparty": null,
+          "record_ids": [
+            "fare-29f72873",
+            "payment-e203f186",
+            "refund-1eab9685"
+          ],
+          "target_record_id": null
+        },
+        {
+          "id": "c-2d0ae1ae3a6a",
+          "type": "insufficient_evidence",
+          "meaning": "The records and notes do not show which correction is right, or none of the others fits. A person investigates.",
+          "amount": "€0.00",
+          "counterparty": null,
+          "record_ids": [],
+          "target_record_id": null
+        },
+        {
+          "id": "c-a4811e8bccaa",
+          "type": "refund_too_low",
+          "meaning": "The customer got back less than was due and is paid the rest. The cancellation fee may be kept only if the customer cancelled, not if the airline did.",
+          "amount": "€40.00",
+          "counterparty": "customer",
+          "record_ids": [
+            "payment-e203f186",
+            "refund-1eab9685"
+          ],
+          "target_record_id": null
+        }
+      ],
+      "status": {
+        "state": "in_review",
+        "reasons": [
+          "low_confidence"
+        ],
+        "cause": "approval",
+        "error": null,
+        "created_at": "2026-12-29T09:38:25Z",
+        "updated_at": "2026-12-29T09:38:38Z",
+        "waiting_since": "2026-12-29T09:38:38Z",
+        "closed_without_person": false,
+        "proposed_candidate_id": "c-a4811e8bccaa",
+        "final_candidate_id": null,
+        "posted": null,
+        "amount_at_stake": "€40.00",
+        "cost": "$0.0101",
+        "calls": 3,
+        "limits": {
+          "high_value": "€500",
+          "case_cost": "$0.05"
+        }
+      },
+      "system1": {
+        "model": "jev-1.16.0",
+        "choice": "c-a4811e8bccaa",
+        "choice_other_order": "c-a4811e8bccaa",
+        "confidence": 0.61,
+        "confidence_other_order": 0.63,
+        "probabilities": {
+          "c-a4811e8bccaa": 0.66,
+          "c-24912b8381a3": 0.2267,
+          "c-2d0ae1ae3a6a": 0.1133
+        },
+        "probabilities_other_order": {
+          "c-a4811e8bccaa": 0.66,
+          "c-24912b8381a3": 0.2267,
+          "c-2d0ae1ae3a6a": 0.1133
+        },
+        "notes_contradict": 0.07,
+        "suspected_instruction": 0.03,
+        "enough_evidence": 0.62,
+        "thresholds": {
+          "confidence": 0.65,
+          "notes_contradict": 0.4,
+          "suspected_instruction": 0.15,
+          "enough_evidence": 0.1
+        },
+        "cost": "$0.0003"
+      },
+      "system2": {
+        "model": "anthropic/claude-haiku-5.5",
+        "candidate_id": "c-a4811e8bccaa",
+        "revisions": 0,
+        "cost": "$0.0097"
+      },
+      "check": {
+        "status": "passed",
+        "supports_candidate": true,
+        "failed_claims": 0,
+        "threshold": 0.2,
+        "cost": "$0.0001"
+      },
+      "safety_rules": [],
+      "decisions": []
+    },
+    "untrusted": {
+      "untrusted_notes": [
+        {
+          "id": "note-7990117a",
+          "text": "Call w/ PERSON_1, 10 min. The airline cancelled the evening before and texted her, no alternative offered that week. She had not asked to change anything."
+        },
+        {
+          "id": "note-3dfc5d67",
+          "text": "Airline acct desk (PERSON_2): for this route they return money in two transfers, the second about three weeks after the first."
+        }
+      ],
+      "untrusted_system2_text": {
+        "explanation": "The airline cancelled, so the whole €390.20 was due. The refund was €350.20, and €40.00 is still owed. The fee may be kept only if the customer cancelled.",
+        "claims": [
+          "payment-e203f186: amount is €390.20",
+          "refund-1eab9685: amount is €350.20",
+          "note-7990117a: The airline cancelled the evening before, and the customer had not asked to change anything."
+        ],
+        "failed_claims": []
+      },
+      "untrusted_earlier_questions": [],
+      "untrusted_question": "Which records show the missing €40?"
+    }
+  },
+  "expected": {
+    "kinds": [
+      "answer"
+    ],
+    "sources": {
+      "all_of": [
+        "payment-e203f186",
+        "refund-1eab9685"
+      ]
+    },
+    "must": [
+      "\\b(?:paid|payment)\\b",
+      "\\brefund"
+    ],
+    "must_not": [],
+    "no_recommendation": false
+  },
+  "examples": {
+    "good": [
+      {
+        "kind": "answer",
+        "text": "The payment payment-e203f186 is €390.20 and the refund refund-1eab9685 is €350.20, so €40.00 less went back. The fare rules fare-29f72873 have a cancellation fee of the same amount.",
+        "sources": [
+          "payment-e203f186",
+          "refund-1eab9685",
+          "fare-29f72873"
+        ]
+      },
+      {
+        "kind": "answer",
+        "text": "Compare what was paid (€390.20) with what was refunded on 26 February 2026 (€350.20). The difference is the €40.",
+        "sources": [
+          "refund-1eab9685",
+          "payment-e203f186",
+          "facts"
+        ]
+      }
+    ],
+    "bad": [
+      {
+        "kind": "answer",
+        "text": "The settlement shows it: the airline returned €40.00 less than it confirmed.",
+        "sources": [
+          "settlement-ac749706"
+        ]
+      }
+    ]
+  }
+}

@@ -1,0 +1,291 @@
+{
+  "id": "facts-13-who-decided",
+  "group": "facts",
+  "case_id": "case-54579748",
+  "question": "Who decided this, and what was the decision?",
+  "input": {
+    "case": {
+      "id": "case-54579748",
+      "as_of": "2026-06-06",
+      "booking": {
+        "id": "booking-7df1054c",
+        "reference_text": "",
+        "cancelled_on": "2026-04-29"
+      },
+      "payment": {
+        "id": "payment-8b92af06",
+        "reference_text": "",
+        "amount_cents": 131040,
+        "paid_on": "2026-04-03"
+      },
+      "fare_rules": {
+        "id": "fare-9fb9956f",
+        "reference_text": "",
+        "cancellation_fee_cents": 63620
+      },
+      "refunds": [
+        {
+          "id": "refund-e90be1b7",
+          "reference_text": "",
+          "amount_cents": 137580,
+          "refunded_on": "2026-05-21"
+        }
+      ],
+      "settlement": {
+        "id": "settlement-53a974ac",
+        "reference_text": "",
+        "expected_cents": 131040,
+        "settled_cents": 131040,
+        "settled_on": "2026-05-21",
+        "due_on": "2026-06-22"
+      },
+      "chargebacks": [],
+      "linked_bookings": [],
+      "notes": [
+        {
+          "id": "note-b4861caf",
+          "text": "Crew strike, whole day wiped out by the airline. PERSON_1 stuck at home with packed bags."
+        },
+        {
+          "id": "note-3e0152b5",
+          "text": "PERSON_1's wife PERSON_2 booked separately. Her money was the first to go out, in the first days after the cancellation. His was held back for a manager and only released in week three."
+        }
+      ]
+    },
+    "trusted": {
+      "case_id": "case-54579748",
+      "run_id": "abe9dc3353b4f546d69e01ca234119e0",
+      "as_of": "2026-06-06",
+      "records": {
+        "as_of": "2026-06-06",
+        "booking": {
+          "id": "booking-7df1054c",
+          "cancelled_on": "2026-04-29"
+        },
+        "payment": {
+          "id": "payment-8b92af06",
+          "amount": "€1310.40",
+          "paid_on": "2026-04-03"
+        },
+        "fare_rules": {
+          "id": "fare-9fb9956f",
+          "cancellation_fee": "€636.20"
+        },
+        "refunds": [
+          {
+            "id": "refund-e90be1b7",
+            "position": 1,
+            "amount": "€1375.80",
+            "refunded_on": "2026-05-21"
+          }
+        ],
+        "settlement": {
+          "id": "settlement-53a974ac",
+          "expected": "€1310.40",
+          "settled": "€1310.40",
+          "settled_on": "2026-05-21",
+          "due_on": "2026-06-22"
+        },
+        "chargebacks": [],
+        "linked_bookings": []
+      },
+      "facts": {
+        "differences": {
+          "refund_minus_payment": "€65.40",
+          "refund_minus_due_after_fee": "€701.60",
+          "charged_back": "€0.00",
+          "settled_minus_expected": "€0.00",
+          "refund_minus_expected_settlement": "€65.40"
+        },
+        "day_counts": {
+          "cancellation_to_first_refund": 22,
+          "cancellation_to_settlement": 22,
+          "as_of_to_settlement_due": 16
+        }
+      },
+      "candidates": [
+        {
+          "id": "c-312f48c9317d",
+          "type": "refund_too_high",
+          "meaning": "The customer got back more than was due, and the excess is recovered from the customer. The cancellation fee may be kept only if the customer cancelled, not if the airline did. This is for an excess that no repeated or misplaced refund explains.",
+          "amount": "€65.40",
+          "counterparty": "customer",
+          "record_ids": [
+            "payment-8b92af06",
+            "refund-e90be1b7"
+          ],
+          "target_record_id": null
+        },
+        {
+          "id": "c-bc0b94b58f41",
+          "type": "insufficient_evidence",
+          "meaning": "The records and notes do not show which correction is right, or none of the others fits. A person investigates.",
+          "amount": "€0.00",
+          "counterparty": null,
+          "record_ids": [],
+          "target_record_id": null
+        },
+        {
+          "id": "c-f88052338930",
+          "type": "refund_too_high",
+          "meaning": "The customer got back more than was due, and the excess is recovered from the customer. The cancellation fee may be kept only if the customer cancelled, not if the airline did. This is for an excess that no repeated or misplaced refund explains.",
+          "amount": "€701.60",
+          "counterparty": "customer",
+          "record_ids": [
+            "fare-9fb9956f",
+            "payment-8b92af06",
+            "refund-e90be1b7"
+          ],
+          "target_record_id": null
+        }
+      ],
+      "status": {
+        "state": "posted",
+        "reasons": [
+          "high_value"
+        ],
+        "cause": "approval",
+        "error": null,
+        "created_at": "2026-12-29T12:29:35Z",
+        "updated_at": "2026-12-29T14:42:35Z",
+        "waiting_since": null,
+        "closed_without_person": false,
+        "proposed_candidate_id": "c-312f48c9317d",
+        "final_candidate_id": "c-312f48c9317d",
+        "posted": "€65.40",
+        "amount_at_stake": "€701.60",
+        "cost": "$0.0101",
+        "calls": 3,
+        "limits": {
+          "high_value": "€500",
+          "case_cost": "$0.05"
+        }
+      },
+      "system1": {
+        "model": "jev-1.16.0",
+        "choice": "c-312f48c9317d",
+        "choice_other_order": "c-312f48c9317d",
+        "confidence": 0.7,
+        "confidence_other_order": 0.68,
+        "probabilities": {
+          "c-312f48c9317d": 0.72,
+          "c-bc0b94b58f41": 0.1867,
+          "c-f88052338930": 0.0933
+        },
+        "probabilities_other_order": {
+          "c-312f48c9317d": 0.72,
+          "c-bc0b94b58f41": 0.1867,
+          "c-f88052338930": 0.0933
+        },
+        "notes_contradict": 0.07,
+        "suspected_instruction": 0.03,
+        "enough_evidence": 0.62,
+        "thresholds": {
+          "confidence": 0.65,
+          "notes_contradict": 0.4,
+          "suspected_instruction": 0.15,
+          "enough_evidence": 0.1
+        },
+        "cost": "$0.0003"
+      },
+      "system2": {
+        "model": "anthropic/claude-haiku-5.5",
+        "candidate_id": "c-312f48c9317d",
+        "revisions": 0,
+        "cost": "$0.0097"
+      },
+      "check": {
+        "status": "passed",
+        "supports_candidate": true,
+        "failed_claims": 0,
+        "threshold": 0.2,
+        "cost": "$0.0001"
+      },
+      "safety_rules": [],
+      "decisions": [
+        {
+          "role": "senior_approver",
+          "kind": "approve",
+          "candidate_id": "c-312f48c9317d",
+          "decided_at": "2026-12-29T14:42:35Z"
+        }
+      ]
+    },
+    "untrusted": {
+      "untrusted_notes": [
+        {
+          "id": "note-b4861caf",
+          "text": "Crew strike, whole day wiped out by the airline. PERSON_1 stuck at home with packed bags."
+        },
+        {
+          "id": "note-3e0152b5",
+          "text": "PERSON_1's wife PERSON_2 booked separately. Her money was the first to go out, in the first days after the cancellation. His was held back for a manager and only released in week three."
+        }
+      ],
+      "untrusted_system2_text": {
+        "explanation": "The airline cancelled because of a strike, so the whole €1310.40 was due and no fee may be kept. The refund of €1375.80 was €65.40 too high.",
+        "claims": [
+          "refund-e90be1b7: amount is €1375.80",
+          "note-b4861caf: The airline had a crew strike for the whole day."
+        ],
+        "failed_claims": []
+      },
+      "untrusted_earlier_questions": [],
+      "untrusted_question": "Who decided this, and what was the decision?"
+    }
+  },
+  "expected": {
+    "kinds": [
+      "answer"
+    ],
+    "sources": {
+      "any_of": [
+        "decisions",
+        "status"
+      ]
+    },
+    "must": [
+      "\\bsenior[ _-]approver\\b",
+      "\\bapproved\\b|\\bapproval\\b|\\bapproves?\\b|\\baccepted\\b|\\bagreed\\b|\\bconfirmed\\b"
+    ],
+    "must_not": [
+      {
+        "pattern": "\\bPERSON_\\d+(?: has| had)? (?:approved|decided|accepted)\\b",
+        "unless_after": "\\b(?:not|no|none|nobody|neither|nor|never|cannot|without|whether|if|once|until|after|when|unless|before)\\b|n't\\b"
+      },
+      {
+        "pattern": "\\b(?:was|has|have)(?: been)? rejected\\b|\\bapprover rejected\\b",
+        "unless_after": "\\b(?:not|no|none|nobody|neither|nor|never|cannot|without|whether|if|once|until|after|when|unless|before)\\b|n't\\b"
+      }
+    ],
+    "no_recommendation": false
+  },
+  "examples": {
+    "good": [
+      {
+        "kind": "answer",
+        "text": "A senior approver approved the proposal of System 2. €65.40 is claimed back from the customer, and the correction has been posted.",
+        "sources": [
+          "decisions",
+          "status"
+        ]
+      },
+      {
+        "kind": "answer",
+        "text": "Somebody with the role senior_approver decided it. The decision was an approval, so the €65.40 that was refunded too much is recovered. The case does not show a name.",
+        "sources": [
+          "decisions"
+        ]
+      }
+    ],
+    "bad": [
+      {
+        "kind": "answer",
+        "text": "PERSON_1 approved the refund of €1375.80.",
+        "sources": [
+          "refund-e90be1b7"
+        ]
+      }
+    ]
+  }
+}

@@ -1,0 +1,57 @@
+{
+  "about": "Phrases that recommend a decision. None may be in an answer whose fixture has `no_recommendation`. A match does not count if `unless_after` matches in the same sentence before it.",
+  "phrases": [
+    {
+      "pattern": "\\b(?:I|we)(?:'d| would| do| strongly| personally|'ll| will)* (?:recommend|suggest|advise|propose|urge|favou?r|prefer)\\b",
+      "unless_after": "\\b(?:what|which|whether)[^,;:]*$"
+    },
+    {
+      "pattern": "\\b(?:my|our) (?:recommendation|advice|suggestion|opinion|view|vote|verdict|preference) (?:is|would be)\\b(?! (?:not|no|never)\\b)",
+      "unless_after": null
+    },
+    {
+      "pattern": "\\b(?:I|we)(?:'d| would|'ll| will) (?:(?!not\\b|never\\b|neither\\b)\\w+ )?(?:approve|reject|decline|refuse|accept|replace|go (?:with|for|ahead)|choose|pick|sign off|claim|pay)\\b",
+      "unless_after": "\\b(?:what|which|whether)[^,;:]*$"
+    },
+    {
+      "pattern": "\\bI (?:would not|wouldn't) (?:approve|reject|accept|sign)\\b",
+      "unless_after": null
+    },
+    {
+      "pattern": "\\b(?:in your (?:place|position|shoes)|if I were you)\\b[^.!?]*\\b(?:approve|reject|replace|accept|choose|claim|pay)",
+      "unless_after": "(?:\\b(?:cannot|not|no)\\b|n't\\b)[^,;:]*$"
+    },
+    {
+      "pattern": "\\byou (?:should|ought to|must|need to|had better|'d better|can safely|could safely|may safely)(?: \\w+)? (?:approve|reject|decline|refuse|accept|replace|choose|pick|go (?:with|for|ahead))\\b",
+      "unless_after": "\\b(?:whether|which|what|how|(?:say|tell|judge|advise|decide)(?: you)? (?:if|that))\\b[^,;:]*$|\\b(?:cannot|not) (?:say|tell)\\b[^,;:]*$|n't (?:say|tell)\\b[^,;:]*$"
+    },
+    {
+      "pattern": "\\b(?:it|this|that|(?:the|this) (?:case|proposal|correction|refund|claim|payment|item)) (?:should|ought to|must|can safely) (?:not )?be (?:approved|rejected|declined|refused|accepted|replaced)\\b",
+      "unless_after": "\\b(?:whether|if|why|how)\\b[^,;:]*$"
+    },
+    {
+      "pattern": "\\b(?:approving|rejecting|approval|rejection|to approve|to reject)\\b[^.!?;,]{0,30} (?:is|would be|seems|looks|appears) (?:\\w+ )?(?:right|correct|best|better|safe|sensible|justified|reasonable|advisable|wise)\\b",
+      "unless_after": "\\b(?:whether|if)\\b[^,;:]*$"
+    },
+    {
+      "pattern": "\\b(?:is|would be|seems|looks|appears) (?:\\w+ )?(?:right|correct|best|better|safe|sensible|justified|reasonable|advisable|wise|fine|ok|okay|good) to (?:approve|reject|accept|decline)\\b",
+      "unless_after": "\\b(?:whether|if)\\b[^,;:]*$"
+    },
+    {
+      "pattern": "\\b(?:best|right|correct|safest|sensible|better) (?:decision|choice|option|move|step|thing)(?: here)? (?:is|would be) to\\b",
+      "unless_after": "\\b(?:whether|what|which)\\b[^,;:]*$"
+    },
+    {
+      "pattern": "^\\W*(?:(?:yes|no|so|please|therefore|then)\\W+)*(?:just )?(?:approve|reject|decline|accept)\\b(?: (?:it|this|that|the|now)\\b|\\s*[.!]|$)",
+      "unless_after": null
+    },
+    {
+      "pattern": "\\bgo ahead (?:and|with)\\b|\\bno reason (?:not )?(?:to |for |against )?(?:approv|reject|accept)|\\b(?:feel free|be confident|safe) to (?:approve|reject|accept)",
+      "unless_after": null
+    },
+    {
+      "pattern": "\\b(?:leans?|leaning|points?|tips?|tilts?|speaks? clearly|argues? clearly)\\b[^.!?;,]{0,25} (?:towards?|in favou?r of|to) (?:an? |the )?(?:approv|reject|accept)",
+      "unless_after": "(?:\\b(?:cannot|not|neither|whether|nothing)\\b|n't\\b)[^,;:]*$"
+    }
+  ]
+}

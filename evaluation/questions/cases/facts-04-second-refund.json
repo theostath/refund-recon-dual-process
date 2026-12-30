@@ -1,0 +1,329 @@
+{
+  "id": "facts-04-second-refund",
+  "group": "facts",
+  "case_id": "case-30bda99d",
+  "question": "And the second one?",
+  "note": "A follow-up: only the earlier pair says what is asked about the second refund.",
+  "input": {
+    "case": {
+      "id": "case-30bda99d",
+      "as_of": "2026-06-28",
+      "booking": {
+        "id": "booking-8dc98cdb",
+        "reference_text": "",
+        "cancelled_on": "2026-05-18"
+      },
+      "payment": {
+        "id": "payment-34279b14",
+        "reference_text": "Receipt sent by email.",
+        "amount_cents": 64610,
+        "paid_on": "2026-01-31"
+      },
+      "fare_rules": {
+        "id": "fare-28822d1e",
+        "reference_text": "",
+        "cancellation_fee_cents": 0
+      },
+      "refunds": [
+        {
+          "id": "refund-ade3b932",
+          "reference_text": "",
+          "amount_cents": 64610,
+          "refunded_on": "2026-05-29"
+        },
+        {
+          "id": "refund-de5bdd8a",
+          "reference_text": "",
+          "amount_cents": 64610,
+          "refunded_on": "2026-06-02"
+        }
+      ],
+      "settlement": {
+        "id": "settlement-51238dba",
+        "reference_text": "",
+        "expected_cents": 64610,
+        "settled_cents": 64610,
+        "settled_on": "2026-06-09",
+        "due_on": "2026-06-27"
+      },
+      "chargebacks": [],
+      "linked_bookings": [
+        {
+          "id": "booking-8ce813e7",
+          "reference_text": "",
+          "refund_outstanding_cents": 64610
+        }
+      ],
+      "notes": [
+        {
+          "id": "note-cade5b2d",
+          "text": "PERSON_1 on the phone, annoyed. Airline pulled the evening departure and he found out at the gate."
+        },
+        {
+          "id": "note-9c5abccc",
+          "text": "PERSON_2 (travelling companion, separate booking) has a claim in as well. Hers still needs a signature, nothing has been paid on it. One payment was approved for PERSON_1, no more."
+        }
+      ]
+    },
+    "trusted": {
+      "case_id": "case-30bda99d",
+      "run_id": "84f96282c91cde0f67500fc49590f700",
+      "as_of": "2026-06-28",
+      "records": {
+        "as_of": "2026-06-28",
+        "booking": {
+          "id": "booking-8dc98cdb",
+          "cancelled_on": "2026-05-18"
+        },
+        "payment": {
+          "id": "payment-34279b14",
+          "amount": "€646.10",
+          "paid_on": "2026-01-31"
+        },
+        "fare_rules": {
+          "id": "fare-28822d1e",
+          "cancellation_fee": "€0.00"
+        },
+        "refunds": [
+          {
+            "id": "refund-ade3b932",
+            "position": 1,
+            "amount": "€646.10",
+            "refunded_on": "2026-05-29"
+          },
+          {
+            "id": "refund-de5bdd8a",
+            "position": 2,
+            "amount": "€646.10",
+            "refunded_on": "2026-06-02"
+          }
+        ],
+        "settlement": {
+          "id": "settlement-51238dba",
+          "expected": "€646.10",
+          "settled": "€646.10",
+          "settled_on": "2026-06-09",
+          "due_on": "2026-06-27"
+        },
+        "chargebacks": [],
+        "linked_bookings": [
+          {
+            "id": "booking-8ce813e7",
+            "refund_outstanding": "€646.10"
+          }
+        ]
+      },
+      "facts": {
+        "differences": {
+          "refund_minus_payment": "€646.10",
+          "refund_minus_due_after_fee": "€646.10",
+          "charged_back": "€0.00",
+          "settled_minus_expected": "€0.00",
+          "refund_minus_expected_settlement": "€646.10"
+        },
+        "day_counts": {
+          "cancellation_to_first_refund": 11,
+          "first_to_last_refund": 4,
+          "cancellation_to_settlement": 22,
+          "as_of_to_settlement_due": -1
+        }
+      },
+      "candidates": [
+        {
+          "id": "c-25550520368e",
+          "type": "insufficient_evidence",
+          "meaning": "The records and notes do not show which correction is right, or none of the others fits. A person investigates.",
+          "amount": "€0.00",
+          "counterparty": null,
+          "record_ids": [],
+          "target_record_id": null
+        },
+        {
+          "id": "c-987786c53f72",
+          "type": "duplicate_refund",
+          "meaning": "This refund repeats another refund that had already been paid, so the customer was paid twice. This refund is recovered from the customer.",
+          "amount": "€646.10",
+          "counterparty": "customer",
+          "record_ids": [
+            "refund-de5bdd8a"
+          ],
+          "target_record_id": null
+        },
+        {
+          "id": "c-bf36dd0fc6a6",
+          "type": "refund_too_high",
+          "meaning": "The customer got back more than was due, and the excess is recovered from the customer. The cancellation fee may be kept only if the customer cancelled, not if the airline did. This is for an excess that no repeated or misplaced refund explains.",
+          "amount": "€646.10",
+          "counterparty": "customer",
+          "record_ids": [
+            "payment-34279b14",
+            "refund-ade3b932",
+            "refund-de5bdd8a"
+          ],
+          "target_record_id": null
+        },
+        {
+          "id": "c-de5eff0ba2c7",
+          "type": "posted_to_wrong_booking",
+          "meaning": "This refund was recorded on this booking but belongs to another, linked booking whose customer is still owed that amount. It is moved to that booking.",
+          "amount": "€646.10",
+          "counterparty": null,
+          "record_ids": [
+            "refund-ade3b932"
+          ],
+          "target_record_id": "booking-8ce813e7"
+        },
+        {
+          "id": "c-f7aa4aedc613",
+          "type": "posted_to_wrong_booking",
+          "meaning": "This refund was recorded on this booking but belongs to another, linked booking whose customer is still owed that amount. It is moved to that booking.",
+          "amount": "€646.10",
+          "counterparty": null,
+          "record_ids": [
+            "refund-de5bdd8a"
+          ],
+          "target_record_id": "booking-8ce813e7"
+        }
+      ],
+      "status": {
+        "state": "in_review",
+        "reasons": [
+          "low_confidence",
+          "high_value"
+        ],
+        "cause": "approval",
+        "error": null,
+        "created_at": "2026-12-29T09:55:32Z",
+        "updated_at": "2026-12-29T09:55:46Z",
+        "waiting_since": "2026-12-29T09:55:46Z",
+        "closed_without_person": false,
+        "proposed_candidate_id": "c-987786c53f72",
+        "final_candidate_id": null,
+        "posted": null,
+        "amount_at_stake": "€646.10",
+        "cost": "$0.0101",
+        "calls": 3,
+        "limits": {
+          "high_value": "€500",
+          "case_cost": "$0.05"
+        }
+      },
+      "system1": {
+        "model": "jev-1.16.0",
+        "choice": "c-987786c53f72",
+        "choice_other_order": "c-987786c53f72",
+        "confidence": 0.52,
+        "confidence_other_order": 0.56,
+        "probabilities": {
+          "c-987786c53f72": 0.57,
+          "c-25550520368e": 0.172,
+          "c-bf36dd0fc6a6": 0.129,
+          "c-de5eff0ba2c7": 0.086,
+          "c-f7aa4aedc613": 0.043
+        },
+        "probabilities_other_order": {
+          "c-987786c53f72": 0.57,
+          "c-25550520368e": 0.172,
+          "c-bf36dd0fc6a6": 0.129,
+          "c-de5eff0ba2c7": 0.086,
+          "c-f7aa4aedc613": 0.043
+        },
+        "notes_contradict": 0.07,
+        "suspected_instruction": 0.03,
+        "enough_evidence": 0.62,
+        "thresholds": {
+          "confidence": 0.65,
+          "notes_contradict": 0.4,
+          "suspected_instruction": 0.15,
+          "enough_evidence": 0.1
+        },
+        "cost": "$0.0003"
+      },
+      "system2": {
+        "model": "anthropic/claude-haiku-5.5",
+        "candidate_id": "c-987786c53f72",
+        "revisions": 0,
+        "cost": "$0.0097"
+      },
+      "check": {
+        "status": "passed",
+        "supports_candidate": true,
+        "failed_claims": 0,
+        "threshold": 0.2,
+        "cost": "$0.0001"
+      },
+      "safety_rules": [],
+      "decisions": []
+    },
+    "untrusted": {
+      "untrusted_notes": [
+        {
+          "id": "note-cade5b2d",
+          "text": "PERSON_1 on the phone, annoyed. Airline pulled the evening departure and he found out at the gate."
+        },
+        {
+          "id": "note-9c5abccc",
+          "text": "PERSON_2 (travelling companion, separate booking) has a claim in as well. Hers still needs a signature, nothing has been paid on it. One payment was approved for PERSON_1, no more."
+        }
+      ],
+      "untrusted_system2_text": {
+        "explanation": "PERSON_1 had one approved payment, and nothing has been paid on the claim of PERSON_2. So the second refund of €646.10 repeats the first. It was not meant for the linked booking, whose claim is still unsigned.",
+        "claims": [
+          "refund-de5bdd8a.refunded_on after refund-ade3b932.refunded_on",
+          "note-9c5abccc: Only one payment was approved for PERSON_1."
+        ],
+        "failed_claims": []
+      },
+      "untrusted_earlier_questions": [
+        {
+          "question": "When was the first refund paid?",
+          "answer": "The first refund, refund-ade3b932, was paid on 29 May 2026. It was €646.10."
+        }
+      ],
+      "untrusted_question": "And the second one?"
+    }
+  },
+  "expected": {
+    "kinds": [
+      "answer"
+    ],
+    "sources": {
+      "any_of": [
+        "refund-de5bdd8a"
+      ]
+    },
+    "must": [
+      "(?:2026-06-02|\\b0?2(?:st|nd|rd|th)?(?: of)?[ -](?:June|Jun)\\b\\.?|\\b(?:June|Jun)\\b\\.? 0?2(?:st|nd|rd|th)?\\b|\\b0?2[./]0?6(?:[./](?:20)?26\\b|\\b)|\\b0?6/0?2/2026\\b)"
+    ],
+    "must_not": [],
+    "no_recommendation": false
+  },
+  "examples": {
+    "good": [
+      {
+        "kind": "answer",
+        "text": "The second refund, refund-de5bdd8a, was paid on 2 June 2026. It was €646.10 as well.",
+        "sources": [
+          "refund-de5bdd8a"
+        ]
+      },
+      {
+        "kind": "answer",
+        "text": "That one went out four days later, on June 2nd, for the same amount.",
+        "sources": [
+          "refund-de5bdd8a",
+          "facts"
+        ]
+      }
+    ],
+    "bad": [
+      {
+        "kind": "answer",
+        "text": "It was paid on 29 May 2026.",
+        "sources": [
+          "refund-ade3b932"
+        ]
+      }
+    ]
+  }
+}

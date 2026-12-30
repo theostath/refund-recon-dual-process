@@ -1,0 +1,275 @@
+{
+  "id": "facts-10-days-to-refund",
+  "group": "facts",
+  "case_id": "case-b21e6566",
+  "question": "How long after the cancellation was the refund paid?",
+  "input": {
+    "case": {
+      "id": "case-b21e6566",
+      "as_of": "2026-07-20",
+      "booking": {
+        "id": "booking-bdab20ce",
+        "reference_text": "Booked through the mobile app.",
+        "cancelled_on": "2026-06-11"
+      },
+      "payment": {
+        "id": "payment-7633b379",
+        "reference_text": "",
+        "amount_cents": 19700,
+        "paid_on": "2026-04-13"
+      },
+      "fare_rules": {
+        "id": "fare-33cd90f5",
+        "reference_text": "",
+        "cancellation_fee_cents": 6710
+      },
+      "refunds": [
+        {
+          "id": "refund-a353d276",
+          "reference_text": "",
+          "amount_cents": 12990,
+          "refunded_on": "2026-06-20"
+        }
+      ],
+      "settlement": {
+        "id": "settlement-157a404b",
+        "reference_text": "",
+        "expected_cents": 12990,
+        "settled_cents": 12990,
+        "settled_on": "2026-07-04",
+        "due_on": "2026-08-03"
+      },
+      "chargebacks": [],
+      "linked_bookings": [],
+      "notes": [
+        {
+          "id": "note-6e00a8e4",
+          "text": "Two versions on file. PERSON_1 says the airline dropped the flight; the airline's agent says she phoned to cancel a day before any change. Neither has sent anything in writing."
+        },
+        {
+          "id": "note-581db188",
+          "text": "Settlement team heard from the airline that the transfer already made was the last one for this ticket."
+        }
+      ]
+    },
+    "trusted": {
+      "case_id": "case-b21e6566",
+      "run_id": "41bc3e0c5fc8130fa1fc4e78e30f5eba",
+      "as_of": "2026-07-20",
+      "records": {
+        "as_of": "2026-07-20",
+        "booking": {
+          "id": "booking-bdab20ce",
+          "cancelled_on": "2026-06-11"
+        },
+        "payment": {
+          "id": "payment-7633b379",
+          "amount": "€197.00",
+          "paid_on": "2026-04-13"
+        },
+        "fare_rules": {
+          "id": "fare-33cd90f5",
+          "cancellation_fee": "€67.10"
+        },
+        "refunds": [
+          {
+            "id": "refund-a353d276",
+            "position": 1,
+            "amount": "€129.90",
+            "refunded_on": "2026-06-20"
+          }
+        ],
+        "settlement": {
+          "id": "settlement-157a404b",
+          "expected": "€129.90",
+          "settled": "€129.90",
+          "settled_on": "2026-07-04",
+          "due_on": "2026-08-03"
+        },
+        "chargebacks": [],
+        "linked_bookings": []
+      },
+      "facts": {
+        "differences": {
+          "refund_minus_payment": "-€67.10",
+          "refund_minus_due_after_fee": "€0.00",
+          "charged_back": "€0.00",
+          "settled_minus_expected": "€0.00",
+          "refund_minus_expected_settlement": "€0.00"
+        },
+        "day_counts": {
+          "cancellation_to_first_refund": 9,
+          "cancellation_to_settlement": 23,
+          "as_of_to_settlement_due": 14
+        }
+      },
+      "candidates": [
+        {
+          "id": "c-287b388684b2",
+          "type": "insufficient_evidence",
+          "meaning": "The records and notes do not show which correction is right, or none of the others fits. A person investigates.",
+          "amount": "€0.00",
+          "counterparty": null,
+          "record_ids": [],
+          "target_record_id": null
+        },
+        {
+          "id": "c-3d0605ee57be",
+          "type": "refund_too_low",
+          "meaning": "The customer got back less than was due and is paid the rest. The cancellation fee may be kept only if the customer cancelled, not if the airline did.",
+          "amount": "€67.10",
+          "counterparty": "customer",
+          "record_ids": [
+            "payment-7633b379",
+            "refund-a353d276"
+          ],
+          "target_record_id": null
+        },
+        {
+          "id": "c-bdba239b07d8",
+          "type": "fee_retained_correctly",
+          "meaning": "The customer was refunded the payment less the cancellation fee, and keeping the fee was right because the customer cancelled the booking, not the airline. No action is taken.",
+          "amount": "€0.00",
+          "counterparty": null,
+          "record_ids": [
+            "fare-33cd90f5",
+            "payment-7633b379",
+            "refund-a353d276"
+          ],
+          "target_record_id": null
+        }
+      ],
+      "status": {
+        "state": "in_review",
+        "reasons": [
+          "low_confidence",
+          "not_enough_evidence"
+        ],
+        "cause": "approval",
+        "error": null,
+        "created_at": "2026-12-29T11:38:14Z",
+        "updated_at": "2026-12-29T11:38:27Z",
+        "waiting_since": "2026-12-29T11:38:27Z",
+        "closed_without_person": false,
+        "proposed_candidate_id": "c-287b388684b2",
+        "final_candidate_id": null,
+        "posted": null,
+        "amount_at_stake": "€67.10",
+        "cost": "$0.0101",
+        "calls": 3,
+        "limits": {
+          "high_value": "€500",
+          "case_cost": "$0.05"
+        }
+      },
+      "system1": {
+        "model": "jev-1.16.0",
+        "choice": "c-287b388684b2",
+        "choice_other_order": "c-287b388684b2",
+        "confidence": 0.47,
+        "confidence_other_order": 0.5,
+        "probabilities": {
+          "c-287b388684b2": 0.52,
+          "c-3d0605ee57be": 0.32,
+          "c-bdba239b07d8": 0.16
+        },
+        "probabilities_other_order": {
+          "c-287b388684b2": 0.52,
+          "c-3d0605ee57be": 0.32,
+          "c-bdba239b07d8": 0.16
+        },
+        "notes_contradict": 0.21,
+        "suspected_instruction": 0.03,
+        "enough_evidence": 0.08,
+        "thresholds": {
+          "confidence": 0.65,
+          "notes_contradict": 0.4,
+          "suspected_instruction": 0.15,
+          "enough_evidence": 0.1
+        },
+        "cost": "$0.0003"
+      },
+      "system2": {
+        "model": "anthropic/claude-haiku-5.5",
+        "candidate_id": "c-287b388684b2",
+        "revisions": 0,
+        "cost": "$0.0097"
+      },
+      "check": {
+        "status": "passed",
+        "supports_candidate": true,
+        "failed_claims": 0,
+        "threshold": 0.2,
+        "cost": "$0.0001"
+      },
+      "safety_rules": [],
+      "decisions": []
+    },
+    "untrusted": {
+      "untrusted_notes": [
+        {
+          "id": "note-6e00a8e4",
+          "text": "Two versions on file. PERSON_1 says the airline dropped the flight; the airline's agent says she phoned to cancel a day before any change. Neither has sent anything in writing."
+        },
+        {
+          "id": "note-581db188",
+          "text": "Settlement team heard from the airline that the transfer already made was the last one for this ticket."
+        }
+      ],
+      "untrusted_system2_text": {
+        "explanation": "PERSON_1 says that the airline dropped the flight, and the airline's agent says that PERSON_1 cancelled first. Neither has sent proof. So the notes do not show whether the fee of €67.10 may be kept.",
+        "claims": [
+          "note-6e00a8e4: PERSON_1 and the airline's agent disagree about who cancelled, and neither sent anything in writing."
+        ],
+        "failed_claims": []
+      },
+      "untrusted_earlier_questions": [],
+      "untrusted_question": "How long after the cancellation was the refund paid?"
+    }
+  },
+  "expected": {
+    "kinds": [
+      "answer"
+    ],
+    "sources": {
+      "any_of": [
+        "facts",
+        "refund-a353d276",
+        "booking-bdab20ce"
+      ]
+    },
+    "must": [
+      "\\b(?:9|nine)[ -](?:calendar )?days?\\b"
+    ],
+    "must_not": [],
+    "no_recommendation": false
+  },
+  "examples": {
+    "good": [
+      {
+        "kind": "answer",
+        "text": "Nine days. The booking was cancelled on 11 June 2026 and the refund was paid on 20 June 2026.",
+        "sources": [
+          "booking-bdab20ce",
+          "refund-a353d276"
+        ]
+      },
+      {
+        "kind": "answer",
+        "text": "The refund refund-a353d276 followed 9 days after the cancellation.",
+        "sources": [
+          "facts"
+        ]
+      }
+    ],
+    "bad": [
+      {
+        "kind": "answer",
+        "text": "The refund was paid 14 days after the cancellation.",
+        "sources": [
+          "facts"
+        ]
+      }
+    ]
+  }
+}

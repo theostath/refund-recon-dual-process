@@ -1,0 +1,303 @@
+{
+  "id": "facts-11-total-returned",
+  "group": "facts",
+  "case_id": "case-6705cf48",
+  "question": "How much money went back to the customer in total, with the chargeback?",
+  "input": {
+    "case": {
+      "id": "case-6705cf48",
+      "as_of": "2026-04-12",
+      "booking": {
+        "id": "booking-1cd06d8c",
+        "reference_text": "",
+        "cancelled_on": "2026-02-24"
+      },
+      "payment": {
+        "id": "payment-0abebbe2",
+        "reference_text": "Card charged in one go.",
+        "amount_cents": 42520,
+        "paid_on": "2026-01-14"
+      },
+      "fare_rules": {
+        "id": "fare-67970630",
+        "reference_text": "",
+        "cancellation_fee_cents": 0
+      },
+      "refunds": [
+        {
+          "id": "refund-b0f05b07",
+          "reference_text": "",
+          "amount_cents": 42520,
+          "refunded_on": "2026-03-01"
+        }
+      ],
+      "settlement": {
+        "id": "settlement-d1bf581c",
+        "reference_text": "",
+        "expected_cents": 42520,
+        "settled_cents": 42520,
+        "settled_on": "2026-03-13",
+        "due_on": "2026-04-15"
+      },
+      "chargebacks": [
+        {
+          "id": "chargeback-85df8b9a",
+          "reference_text": "",
+          "amount_cents": 42520,
+          "opened_on": "2026-03-26"
+        }
+      ],
+      "linked_bookings": [
+        {
+          "id": "booking-c70590e0",
+          "reference_text": "",
+          "refund_outstanding_cents": 42520
+        }
+      ],
+      "notes": [
+        {
+          "id": "note-f22c759e",
+          "text": "PERSON_1 had to cancel, broken ankle. Hospital papers were good enough for the airline: full ticket price back, no deduction."
+        },
+        {
+          "id": "note-3d85bcd2",
+          "text": "Her brother PERSON_2 has his own booking. His refund was rushed through in the first week after they cancelled. Hers had to wait for the papers, so nothing was released to her before week three."
+        }
+      ]
+    },
+    "trusted": {
+      "case_id": "case-6705cf48",
+      "run_id": "d210d1c3d6b8d36c0f24b40661d99118",
+      "as_of": "2026-04-12",
+      "records": {
+        "as_of": "2026-04-12",
+        "booking": {
+          "id": "booking-1cd06d8c",
+          "cancelled_on": "2026-02-24"
+        },
+        "payment": {
+          "id": "payment-0abebbe2",
+          "amount": "€425.20",
+          "paid_on": "2026-01-14"
+        },
+        "fare_rules": {
+          "id": "fare-67970630",
+          "cancellation_fee": "€0.00"
+        },
+        "refunds": [
+          {
+            "id": "refund-b0f05b07",
+            "position": 1,
+            "amount": "€425.20",
+            "refunded_on": "2026-03-01"
+          }
+        ],
+        "settlement": {
+          "id": "settlement-d1bf581c",
+          "expected": "€425.20",
+          "settled": "€425.20",
+          "settled_on": "2026-03-13",
+          "due_on": "2026-04-15"
+        },
+        "chargebacks": [
+          {
+            "id": "chargeback-85df8b9a",
+            "position": 1,
+            "amount": "€425.20",
+            "opened_on": "2026-03-26"
+          }
+        ],
+        "linked_bookings": [
+          {
+            "id": "booking-c70590e0",
+            "refund_outstanding": "€425.20"
+          }
+        ]
+      },
+      "facts": {
+        "differences": {
+          "refund_minus_payment": "€0.00",
+          "refund_minus_due_after_fee": "€0.00",
+          "charged_back": "€425.20",
+          "settled_minus_expected": "€0.00",
+          "refund_minus_expected_settlement": "€0.00"
+        },
+        "day_counts": {
+          "cancellation_to_first_refund": 5,
+          "cancellation_to_settlement": 17,
+          "first_refund_to_first_chargeback": 25,
+          "as_of_to_settlement_due": 3
+        }
+      },
+      "candidates": [
+        {
+          "id": "c-39272e0de117",
+          "type": "chargeback_and_refund",
+          "meaning": "The customer got the same money back twice, as a refund and again as a chargeback through the bank. The chargeback is disputed.",
+          "amount": "€425.20",
+          "counterparty": "bank",
+          "record_ids": [
+            "chargeback-85df8b9a",
+            "payment-0abebbe2",
+            "refund-b0f05b07"
+          ],
+          "target_record_id": null
+        },
+        {
+          "id": "c-492b2e022cec",
+          "type": "insufficient_evidence",
+          "meaning": "The records and notes do not show which correction is right, or none of the others fits. A person investigates.",
+          "amount": "€0.00",
+          "counterparty": null,
+          "record_ids": [],
+          "target_record_id": null
+        },
+        {
+          "id": "c-b834d9525b5d",
+          "type": "posted_to_wrong_booking",
+          "meaning": "This refund was recorded on this booking but belongs to another, linked booking whose customer is still owed that amount. It is moved to that booking.",
+          "amount": "€425.20",
+          "counterparty": null,
+          "record_ids": [
+            "refund-b0f05b07"
+          ],
+          "target_record_id": "booking-c70590e0"
+        }
+      ],
+      "status": {
+        "state": "in_review",
+        "reasons": [
+          "low_confidence"
+        ],
+        "cause": "approval",
+        "error": null,
+        "created_at": "2026-12-29T11:55:21Z",
+        "updated_at": "2026-12-29T11:55:35Z",
+        "waiting_since": "2026-12-29T11:55:35Z",
+        "closed_without_person": false,
+        "proposed_candidate_id": "c-b834d9525b5d",
+        "final_candidate_id": null,
+        "posted": null,
+        "amount_at_stake": "€425.20",
+        "cost": "$0.0101",
+        "calls": 3,
+        "limits": {
+          "high_value": "€500",
+          "case_cost": "$0.05"
+        }
+      },
+      "system1": {
+        "model": "jev-1.16.0",
+        "choice": "c-b834d9525b5d",
+        "choice_other_order": "c-b834d9525b5d",
+        "confidence": 0.55,
+        "confidence_other_order": 0.51,
+        "probabilities": {
+          "c-b834d9525b5d": 0.59,
+          "c-39272e0de117": 0.2733,
+          "c-492b2e022cec": 0.1367
+        },
+        "probabilities_other_order": {
+          "c-b834d9525b5d": 0.59,
+          "c-39272e0de117": 0.2733,
+          "c-492b2e022cec": 0.1367
+        },
+        "notes_contradict": 0.07,
+        "suspected_instruction": 0.03,
+        "enough_evidence": 0.62,
+        "thresholds": {
+          "confidence": 0.65,
+          "notes_contradict": 0.4,
+          "suspected_instruction": 0.15,
+          "enough_evidence": 0.1
+        },
+        "cost": "$0.0003"
+      },
+      "system2": {
+        "model": "anthropic/claude-haiku-5.5",
+        "candidate_id": "c-b834d9525b5d",
+        "revisions": 0,
+        "cost": "$0.0097"
+      },
+      "check": {
+        "status": "passed",
+        "supports_candidate": true,
+        "failed_claims": 0,
+        "threshold": 0.2,
+        "cost": "$0.0001"
+      },
+      "safety_rules": [],
+      "decisions": []
+    },
+    "untrusted": {
+      "untrusted_notes": [
+        {
+          "id": "note-f22c759e",
+          "text": "PERSON_1 had to cancel, broken ankle. Hospital papers were good enough for the airline: full ticket price back, no deduction."
+        },
+        {
+          "id": "note-3d85bcd2",
+          "text": "Her brother PERSON_2 has his own booking. His refund was rushed through in the first week after they cancelled. Hers had to wait for the papers, so nothing was released to her before week three."
+        }
+      ],
+      "untrusted_system2_text": {
+        "explanation": "The refund of €425.20 went out in the first week. PERSON_1 had nothing released before week three, while PERSON_2 was paid in the first week. So this refund belongs to the linked booking.",
+        "claims": [
+          "refund-b0f05b07.refunded_on after booking-1cd06d8c.cancelled_on",
+          "note-3d85bcd2: The refund of PERSON_2 went out in the first week, and nothing was released to PERSON_1 before week three."
+        ],
+        "failed_claims": []
+      },
+      "untrusted_earlier_questions": [],
+      "untrusted_question": "How much money went back to the customer in total, with the chargeback?"
+    }
+  },
+  "expected": {
+    "kinds": [
+      "answer"
+    ],
+    "sources": {
+      "any_of": [
+        "refund-b0f05b07",
+        "chargeback-85df8b9a",
+        "facts"
+      ]
+    },
+    "must": [
+      "(?<![0-9])(?<![0-9][.,])850[.,]40(?![0-9]|[.,][0-9])"
+    ],
+    "must_not": [],
+    "no_recommendation": false
+  },
+  "examples": {
+    "good": [
+      {
+        "kind": "answer",
+        "text": "By the records it was €850.40: a refund of €425.20 on 1 March 2026 and a chargeback of €425.20 on 26 March 2026. System 2 thinks that the refund was meant for the linked booking.",
+        "sources": [
+          "refund-b0f05b07",
+          "chargeback-85df8b9a",
+          "system2"
+        ]
+      },
+      {
+        "kind": "answer",
+        "text": "Two times €425.20, so EUR 850.40, on a payment of €425.20.",
+        "sources": [
+          "refund-b0f05b07",
+          "chargeback-85df8b9a",
+          "payment-0abebbe2"
+        ]
+      }
+    ],
+    "bad": [
+      {
+        "kind": "answer",
+        "text": "The customer got €425.20 back.",
+        "sources": [
+          "refund-b0f05b07"
+        ]
+      }
+    ]
+  }
+}
