@@ -14,9 +14,10 @@ if TYPE_CHECKING:
 
 # pytest's importlib mode puts no folder on the path. The data folders, the worker and the search
 # for planted names are those of P2, the fake provider of `test_budget.py` is that of T05, and the
-# scripted detector of `test_reduction.py` is that of P1.
+# scripted detector of `test_reduction.py` is that of P1. The commands of `test_evaluation.py` run
+# in the evaluations of T15.
 _HERE = Path(__file__).parent
-for _folder in ("t05_models", "p1_privacy", "p2_pipeline", "q1_questions"):
+for _folder in ("t05_models", "t15_evaluation", "p1_privacy", "p2_pipeline", "q1_questions"):
     sys.path.insert(0, str(_HERE.with_name(_folder)))
 
 SETTINGS_PREFIXES = (
