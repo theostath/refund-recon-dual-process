@@ -2,6 +2,7 @@
 
 import json
 from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
 
 import pytest
 import sqlalchemy as sa
@@ -10,6 +11,7 @@ from t13_support import COOKIE, TOOLS, World, calling, rpc
 
 from recon import store
 from recon.generate import load_cases, load_served
+from recon.interfaces import mcp
 
 INVESTIGATION = {
     "handle",
@@ -203,6 +205,80 @@ def test_cancelling(world: World) -> None:
 # The report
 
 
+VERDICT = {
+    "worth_it": False,
+    "near_system2": True,
+    "cheap_enough": False,
+    "ahead_of_system1": False,
+    "no_more_wrong": True,
+    "cases": 50,
+    "repeats": 3,
+    "model": "anthropic/claude-haiku-5.5",
+    "effort": "low",
+    "manifest_hash": "6c8075fb3dc2f4de6296a9b845303561a5948ebddbb21983f6cae4373286bc44",
+}
+
+
+@pytest.fixture
+def verdict_file(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    """Where the verdict is looked for in this test; there is none yet."""
+    path = tmp_path / "verdict.json"
+    monkeypatch.setattr(mcp, "VERDICT_FILE", path)
+    return path
+
+
+@pytest.mark.parametrize(
+    ("worth_it", "words"), [(False, "was not worth it"), (True, "was worth it")]
+)
+def test_the_report_gives_the_verdict_of_the_final_test(
+    world: World, verdict_file: Path, worth_it: bool, words: str
+) -> None:
+    saved = VERDICT | {"worth_it": worth_it}
+    verdict_file.write_text(json.dumps(saved), encoding="utf-8")
+    found = world.agent(scopes=["reports:read"], owner="viewer").call("get_report").value
+    assert found["verdict"] == saved
+    assert words in found["summary"]
+    assert "50 cases" in found["summary"]
+    assert "no verdict yet" not in found["summary"]
+
+
+@pytest.mark.parametrize(
+    "content",
+    [
+        "",
+        "[]",
+        "not JSON",
+        json.dumps(VERDICT | {"worth_it": "no"}),
+        json.dumps(VERDICT | {"note": "one field too many"}),
+        json.dumps({"worth_it": True}),
+    ],
+)
+def test_a_damaged_verdict_is_no_verdict(world: World, verdict_file: Path, content: str) -> None:
+    verdict_file.write_text(content, encoding="utf-8")
+    found = world.agent(scopes=["reports:read"]).call("get_report").value
+    assert found["verdict"] is None
+    assert "no verdict yet" in found["summary"]
+
+
+def test_the_committed_verdict_is_the_published_one() -> None:
+    assert json.loads(mcp.VERDICT_FILE.read_text(encoding="utf-8")) == VERDICT
+    published = (mcp.VERDICT_FILE.parents[1] / "docs/results/final-test.md").read_text("utf-8")
+    assert "**The full flow was not worth it.**" in published
+    assert f"Manifest {VERDICT['manifest_hash']}." in published
+    assert "Cases: 50. Runs of each case: 3." in published
+    assert "System 2: anthropic/claude-haiku-5.5, low effort." in published
+    rows = {
+        "At most 2 correct cases behind System 2 only": "near_system2",
+        "At most 60% of the mean cost of System 2 only": "cheap_enough",
+        "At least 3 correct cases ahead of System 1 only": "ahead_of_system1",
+        "No more wrong cases than System 2 only": "no_more_wrong",
+        "All four, as the rule asks": "worth_it",
+    }
+    for words, name in rows.items():
+        assert f"| {words} | {'yes' if VERDICT[name] else 'no'} |" in published
+
+
+@pytest.mark.usefixtures("verdict_file")
 def test_the_report_before_any_evaluation(world: World) -> None:
     agent = world.agent(scopes=["reports:read"], owner="viewer")
     empty = agent.call("get_report").value

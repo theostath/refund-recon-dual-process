@@ -353,9 +353,9 @@ def test_wrong_options(ran: World, jev: Jev, options: tuple[str, ...]) -> None:
 
 def test_a_second_command_at_the_same_time_is_refused(ran: World, jev: Jev) -> None:
     from recon.config import Settings
-    from recon.worker import _only_worker
+    from recon.worker import only_worker
 
-    with _only_worker(Settings(RECON_DATA_DIR=ran.var / "evaluation" / "command")):
+    with only_worker(Settings(RECON_DATA_DIR=ran.var / "evaluation" / "command")):
         assert_refused(judge(ran, *LIVE), "another")
     assert jev.bodies == []
 

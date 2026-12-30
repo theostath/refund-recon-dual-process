@@ -123,8 +123,19 @@ mentioned. **A case that the console does not serve is `not_found`**, also if th
 - **A case that is unknown, open or posted is not an error**: `refused` says which, `state` is `null`, and a repeat gives the same answer.
 - `get_investigation` does not wait: it gives what is saved now.
 
-**`get_report`**: `{"cost_nusd": 4283006, "unknown_costs": 1, "verdict": null, "summary": "…"}`. The two costs are those of `budget` in the
-console's `GET /api/summary`: live attempts of everyone, known costs only. T15 is not built, so `verdict` is always `null`, and the summary has the words "no verdict yet".
+**`get_report`**: `{"cost_nusd": 4283006, "unknown_costs": 1, "verdict": {…}, "summary": "…"}`. The two costs are those of `budget` in the
+console's `GET /api/summary`: live attempts of everyone, known costs only.
+
+`verdict` is what the file `mcp.VERDICT_FILE` (`evaluation/verdict.json`, committed) holds: the result of the final test, once for all. No case is in it, only
+the rule of section 10 and what it was applied to. It is read at every call.
+
+```json
+{"worth_it": false, "near_system2": true, "cheap_enough": false, "ahead_of_system1": false, "no_more_wrong": true,
+ "cases": 50, "repeats": 3, "model": "anthropic/claude-haiku-5.5", "effort": "low", "manifest_hash": "6c80…"}
+```
+
+The summary has the words "was worth it" or "was not worth it", and the number of cases. If the file is missing, or does not have exactly these fields with
+these types, `verdict` is `null` and the summary has the words "no verdict yet". The committed file says the same as `docs/results/final-test.md`.
 
 **Summaries** are sentences written by code from the other fields. That of an investigation `in_review` has the word "person". Nothing from a note, a reference text,
 an explanation or a saved error is in any answer.

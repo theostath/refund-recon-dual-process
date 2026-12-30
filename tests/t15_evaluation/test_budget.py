@@ -317,10 +317,10 @@ def test_the_room_follows_the_workers_own_number(
     reserved: World, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """With 3 cases at once: 900,000 and 12,000,000."""
-    assert worker._CASES_AT_ONCE == AT_ONCE
+    assert worker.CASES_AT_ONCE == AT_ONCE
     for name, module in list(sys.modules.items()):
-        if name.startswith("recon.") and hasattr(module, "_CASES_AT_ONCE"):
-            monkeypatch.setattr(module, "_CASES_AT_ONCE", 3)
+        if name.startswith("recon.") and hasattr(module, "CASES_AT_ONCE"):
+            monkeypatch.setattr(module, "CASES_AT_ONCE", 3)
 
     assert "0.0129" in refused(reserved, *SYSTEM2_LIVE, "0.012899")
     reserved.goes_on(*SYSTEM2_LIVE, "0.0129")
